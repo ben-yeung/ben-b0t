@@ -1,0 +1,20 @@
+const { MessageFlags, PermissionFlagsBits } = require("discord.js");
+
+// Ephemeral setup-escape reply for feature-gated commands that lack their
+// required config. Tailored to the caller: admins (likely the bot host) get
+// the env-var details to enable it; regular users get a generic message
+// pointing them at an admin, without exposing setup internals.
+function notConfigured(interaction, { command, description, envVar }) {
+	const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator) ?? false;
+
+	const content = isAdmin
+		? `**/${command}** — ${description}\n\n⚠️ This command isn't set up yet. Add \`${envVar}\` to your \`.env\` to enable it (see \`.env.example\`).`
+		: `**/${command}** — ${description}\n\n⚠️ This command isn't available yet. Ask a server admin to enable it.`;
+
+	return interaction.reply({
+		content,
+		flags: MessageFlags.Ephemeral,
+	});
+}
+
+module.exports = { notConfigured };

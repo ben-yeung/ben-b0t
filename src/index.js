@@ -1,154 +1,96 @@
-const { Client, GatewayIntentBits, Collection } = require("discord.js");
-const { ButtonBuilder, ActionRowBuilder } = require("discord.js");
+const { Client, GatewayIntentBits, Collection, ChannelType } = require("discord.js");
 const Discord = require("discord.js");
-const botconfig = require("./botconfig.json");
-const token = botconfig.TOKEN; // Discord Bot Token
+const config = require("./config");
+const token = config.TOKEN; // Discord Bot Token
 const { initializeCommands } = require("./deploy");
 const { OpenAI } = require("openai");
 
 const client = new Discord.Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.MessageContent],
+	intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
 });
 
 const cron = require("cron");
-const db = require("quick.db");
-const { DisTube } = require("distube");
-const { SpotifyPlugin } = require("@distube/spotify");
-const { SoundCloudPlugin } = require("@distube/soundcloud");
-const { YtDlpPlugin } = require("@distube/yt-dlp");
-
+const { QuickDB } = require("quick.db");
+const db = new QuickDB();
+const { sanitizeReplyContent } = require("./utils/sanitizeReply");
+const { fetchTodaysEvents, buildEventEmbeds } = require("./utils/calendar");
 const { google } = require("googleapis");
 const { OAuth2 } = google.auth;
 
 const openai = new OpenAI({
-  apiKey: botconfig.OPENAI_KEY,
+	apiKey: config.OPENROUTER_KEY,
+	baseURL: "https://openrouter.ai/api/v1",
+	defaultHeaders: {
+		"HTTP-Referer": "https://github.com/ben-b0t-v3",
+		"X-Title": "Discord Bot",
+	},
 });
 client.openai = openai;
+client.modelName = "google/gemini-3.1-flash-lite-preview";
+client.visionModelName = "google/gemini-3-flash-preview";
 
-const oAuth2Client = new OAuth2(botconfig.G_CALENDAR_CLIENT_ID, botconfig.G_CALENDAR_CLIENT_SECRET);
-oAuth2Client.setCredentials({
-  refresh_token: botconfig.G_REFRESH_TOKEN,
-});
+let calendar;
+let checkCalendar = async () => {
+	console.log("Calendar disabled (missing config)");
+	return { status: "disabled" };
+};
 
-const calendar = google.calendar({
-  version: "v3",
-  auth: oAuth2Client,
-});
+if (config.calendarEnabled) {
+	const oAuth2Client = new OAuth2(config.G_CALENDAR_CLIENT_ID, config.G_CALENDAR_CLIENT_SECRET);
+	oAuth2Client.setCredentials({
+		refresh_token: config.G_REFRESH_TOKEN,
+	});
 
-async function getTodaysEvents(startDate, endDate) {
-  const res = await calendar.events.list({
-    calendarId: botconfig.CALENDAR_ID,
-    timeMin: startDate,
-    timeMax: endDate,
-  });
-  // console.log(res.data)
-  return res.data.items;
+	calendar = google.calendar({
+		version: "v3",
+		auth: oAuth2Client,
+	});
+
+	checkCalendar = async () => {
+		let events = await fetchTodaysEvents(calendar);
+
+		if (!events || !events.length) {
+			console.log("No events found :(");
+			return { status: "no-events" };
+		}
+
+		const targetChannel = client.channels.cache.get(config.ANNOUNCEMENT_CHANNEL_ID);
+		if (targetChannel == undefined) {
+			console.log("Channel for announcements not found");
+			return { status: "no-channel" };
+		}
+
+		const embeds = buildEventEmbeds(events);
+		for (const embed of embeds) {
+			await targetChannel.send({ embeds: [embed] });
+		}
+		return { status: "sent", count: embeds.length };
+	};
+
+	const eventCheck = new cron.CronJob(
+		"00 00 00 * * *",
+		async () => {
+			console.log("Checking for events to announce today");
+			try {
+				await checkCalendar();
+			} catch (error) {
+				console.error("Error in checkCalendar cron job:", error);
+			}
+		},
+		undefined,
+		true,
+		"America/Los_Angeles",
+	);
+	eventCheck.start();
+} else {
+	console.log("Calendar disabled (missing config)");
 }
-
-async function checkCalendar() {
-  const currDay = new Date();
-  const currDayMS = currDay.getTime();
-  const timezoneOffset = currDay.getTimezoneOffset() * 60 * 1000; // Get offset in ms
-  const isDaylight = timezoneOffset == "420";
-
-  const startDate = new Date(currDayMS - timezoneOffset); // Get current day in local time
-  const startDateFormatted = startDate.toISOString().substring(0, startDate.toISOString().length - 5) + (isDaylight ? "-07:00" : "-08:00"); // Format friendly for Google Calendar API
-  const endDate = new Date(currDayMS - timezoneOffset);
-  endDate.setUTCHours(22, 59, 59);
-  const endDateFormatted = endDate.toISOString().substring(0, endDate.toISOString().length - 5) + (isDaylight ? "-07:00" : "-08:00");
-
-  let events = await getTodaysEvents(startDateFormatted, endDateFormatted);
-
-  if (!events.length) return console.log("No events found :("); // No events today, skip announcements
-
-  const targetChannel = client.channels.cache.get("902068387692281947"); // Channel for announcements (Where to send embeds for events)
-  if (targetChannel == undefined) {
-    return console.log("Channel for announcements not found");
-  }
-
-  for (var i = 0; i < events.length; i++) {
-    // console.log(events[i])
-    let title = events[i].summary;
-    let startTime = events[i].start.dateTime ? new Date(events[i].start.dateTime).toLocaleTimeString() : "";
-    let endTime = events[i].end.dateTime ? new Date(events[i].end.dateTime).toLocaleTimeString() : "";
-
-    if (startTime != "") {
-      startTime = startTime.substring(0, startTime.length - 6) + " " + startTime.substring(startTime.length - 2, startTime.length + 1) + " - ";
-      endTime = endTime.substring(0, endTime.length - 6) + " " + endTime.substring(endTime.length - 2, endTime.length + 1);
-    }
-
-    let desc = events[i].description ? events[i].description : "";
-    let embed = new Discord.EmbedBuilder()
-      .setTitle(title)
-      .setDescription(`${startTime}${endTime} \n ${desc}`)
-      .setColor(Math.floor(Math.random() * 16777214) + 1)
-      .setFooter({ text: "Google Calendar" })
-      .setTimestamp();
-    targetChannel.send({
-      embeds: [embed],
-    });
-  }
-}
-
-let eventCheck = new cron.CronJob(
-  "00 00 00 * * *",
-  async () => {
-    console.log("Checking for events to announce today");
-    checkCalendar();
-  },
-  undefined,
-  true,
-  "America/Los_Angeles"
-);
-eventCheck.start();
-// checkCalendar();
-
-// See example & docs here: https://distube.js.org/guide/example-bot.html
-client.distube = new DisTube(client, {
-  leaveOnStop: false,
-  leaveOnEmpty: true,
-  emitNewSongOnly: true,
-  emitAddSongWhenCreatingQueue: false,
-  emitAddListWhenCreatingQueue: false,
-  plugins: [
-    new SpotifyPlugin({
-      emitEventsAfterFetching: true,
-    }),
-    new SoundCloudPlugin(),
-    new YtDlpPlugin(),
-  ],
-});
-
-let ytThumb = "https://www.pngmart.com/files/20/Youtube-Logo-Transparent-PNG.png";
-
-client.distube
-  .on("playSong", (queue, song) => {
-    const sourceBtn = new ButtonBuilder().setLabel("Source").setURL(song.url).setStyle("Link");
-
-    const row = new ActionRowBuilder().addComponents(sourceBtn);
-
-    let embed = new Discord.EmbedBuilder().setTitle(`Now Playing \`${song.name}\``).setDescription(`Duration: \`${song.formattedDuration}\` \n Requested by: <@${song.member.id}>`).setImage(song.thumbnail).setThumbnail(ytThumb).setColor("Red").setTimestamp();
-
-    queue.textChannel.send({ components: [row], embeds: [embed] });
-  })
-
-  .on("addSong", (queue, song) => {
-    const sourceBtn = new ButtonBuilder().setLabel("Source").setURL(song.url).setStyle("Link");
-
-    const row = new ActionRowBuilder().addComponents(sourceBtn);
-
-    let embed = new Discord.EmbedBuilder().setTitle(`Added \`${song.name}\` to the queue`).setDescription(`Duration: \`${song.formattedDuration}\` \n Requested by: <@${song.member.id}>`).setImage(song.thumbnail).setThumbnail(ytThumb).setColor("Red").setTimestamp();
-
-    queue.textChannel.send({ components: [row], embeds: [embed] });
-  })
-
-  .on("error", (queue, e) => {
-    console.error(e);
-  });
 
 client.on("threadCreate", async (thread) => {
-  console.log(thread);
-  thread.join();
+	console.log("Thread created:", thread.name);
+	thread.join().catch((error) => {
+		console.error("Error joining thread:", error);
+	});
 });
 
 client.reminders = new Map(); // commands/remind.js command
@@ -158,130 +100,271 @@ client.counter = new Map(); // Keeping track of message streaks in client.on('me
 client.help = new Map(); // commands/help.js command
 client.responses = new Map(); // commands/menu.js command
 client.summaries = new Map(); // Tracks /summarize command interactions to listen for replies with followups
+client.askCooldowns = new Map();
+client.askFollowUpInProgress = new Set();
+client.summarizeFollowUpInProgress = new Set();
 
 client.commands = new Collection();
+client.pendingAskMessage = new Map();
 
 client.on("interactionCreate", async (interaction) => {
-  if (!interaction.isCommand()) return;
-  const command = client.commands.get(interaction.commandName);
-  if (!command) return;
+	// Handle the /checkevents "Send to #announcements" button
+	if (interaction.isButton() && interaction.customId === "calendar_send_announcements") {
+		if (!interaction.channel.permissionsFor(interaction.member).has("ADMINISTRATOR")) {
+			return interaction.reply({ content: "You do not have permission to do this.", flags: Discord.MessageFlags.Ephemeral });
+		}
+		await interaction.deferUpdate();
+		try {
+			const result = await checkCalendar();
+			const messages = {
+				sent: `Sent ${result.count} event${result.count === 1 ? "" : "s"} to #announcements!`,
+				"no-events": "No events found for today — nothing was sent.",
+				"no-channel": "Couldn't find the #announcements channel — nothing was sent.",
+				disabled: "Calendar integration is disabled — nothing was sent.",
+			};
+			const content = messages[result?.status] ?? "Done, but the result was unclear. Check the console.";
+			await interaction.editReply({ content, embeds: [], components: [] });
+		} catch (err) {
+			console.error("Error sending calendar events via button:", err);
+			await interaction.editReply({ content: "Failed to send events. Check the console.", embeds: [], components: [] });
+		}
+		return;
+	}
+	if (interaction.isModalSubmit()) {
+		const { ASK_ABOUT_MESSAGE_MODAL_ID, getPendingAndClean } = require("./commands/askMessage.js");
+		const { askWithMessageContext, SYSTEM_PROMPT } = require("./commands/ask.js");
+		if (interaction.customId === ASK_ABOUT_MESSAGE_MODAL_ID) {
+			const question = interaction.fields.getTextInputValue("question");
+			const ASK_COOLDOWN_MS = 10000;
+			const lastAsk = client.askCooldowns?.get(interaction.user.id);
+			if (lastAsk && Date.now() - lastAsk < ASK_COOLDOWN_MS) {
+				return interaction.reply({
+					content: `Please wait ${Math.ceil((ASK_COOLDOWN_MS - (Date.now() - lastAsk)) / 1000)}s before asking again.`,
+					flags: Discord.MessageFlags.Ephemeral,
+				});
+			}
+			const pending = getPendingAndClean(client, interaction.user.id);
+			if (!pending) {
+				return interaction.reply({
+					content: "This request expired. Right-click the message and use **Ask about this message** again.",
+					flags: Discord.MessageFlags.Ephemeral,
+				});
+			}
+			client.askCooldowns.set(interaction.user.id, Date.now());
+			await interaction.deferReply();
+			try {
+				const result = await askWithMessageContext(client, question, {
+					imageUrl: pending.imageUrl,
+					messageText: pending.messageText,
+				});
+				if (!result) return interaction.editReply("Something went wrong or was rate limited...");
+				const { answer, userContent } = result;
+				const replyWithQuestion = `**Question:** ${question}\n\n${sanitizeReplyContent(answer)}`;
+				const replyMessage = await interaction.editReply({ content: replyWithQuestion, fetchReply: true });
+				const conversation = [
+					{ role: "system", content: SYSTEM_PROMPT },
+					{ role: "user", content: userContent },
+					{ role: "assistant", content: answer },
+				];
+				await db.set(`ask.${replyMessage.id}`, conversation);
+			} catch (err) {
+				console.error("Error in ask-about-message modal:", err);
+				return interaction.editReply("An error occurred while processing your request.");
+			}
+		}
+		return;
+	}
 
-  if (command.permission) {
-    const user = interaction.member;
-    const userPerms = interaction.channel.permissionsFor(user);
-    if (!userPerms || !userPerms.has(command.permission)) return interaction.reply("You do not have the permissions to use this command :(");
-  }
+	if (!interaction.isCommand()) return;
+	const command = client.commands.get(interaction.commandName);
+	if (!command) return;
 
-  try {
-    await command.execute(interaction, [], client);
-  } catch (error) {
-    console.error(error);
-  }
+	if (command.permission) {
+		const user = interaction.member;
+		const userPerms = interaction.channel.permissionsFor(user);
+		if (!userPerms || !userPerms.has(command.permission)) return interaction.reply("You do not have the permissions to use this command :(");
+	}
+
+	try {
+		await command.execute(interaction, [], client);
+	} catch (error) {
+		console.error("Command execution error:", error);
+		const errorMessage = "There was an error executing this command!";
+		if (interaction.replied || interaction.deferred) {
+			await interaction.followUp({ content: errorMessage, flags: Discord.MessageFlags.Ephemeral }).catch(console.error);
+		} else {
+			await interaction.reply({ content: errorMessage, flags: Discord.MessageFlags.Ephemeral }).catch(console.error);
+		}
+	}
 });
 
-client.on("ready", async () => {
-  await initializeCommands(client);
-  client.LOOP = false;
+client.on("clientReady", async () => {
+	await initializeCommands(client);
+	client.LOOP = false;
+	client.calendar = calendar;
+	// checkCalendar();
 
-  client.user.setActivity("for /help", {
-    type: "WATCHING",
-  });
+	client.user.setActivity(config.BOT_ACTIVITY, {
+		type: "WATCHING",
+	});
 
-  console.log(`${client.user.username} is online!`);
+	console.log(`${client.user.username} is online!`);
 });
 
 client.on("messageCreate", async (message) => {
-  if (message.author.bot) return; //ignore DMs and bot messages
-  if (message.channel.type === "dm") return message.reply("Sorry I don't do direct messages. Too personal for me.");
+	if (message.author.bot) return;
+	if (!message.guild) return message.reply("Sorry I don't do direct messages.").catch(() => {});
+	// Logic for handling follow-up replies: /ask and /summarize
+	if (message.type == 19) {
+		const refId = message.reference.messageId;
+		if (!refId) return;
 
-  // Logic for handling follow questions to the /summarize interaction
-  if (message.type == 19) {
-    let refId = message.reference.messageId;
-    if (refId && db.get(refId)) {
-      const typingInterval = setInterval(() => {
-        message.channel.sendTyping();
-      }, 5000);
+		const askData = await db.get(`ask.${refId}`);
+		if (askData) {
+			if (client.askFollowUpInProgress.has(refId)) return;
+			client.askFollowUpInProgress.add(refId);
+			const typingInterval = setInterval(() => {
+				message.channel.sendTyping();
+			}, 5000);
+			try {
+				const conversation = [...askData];
+				conversation.push({ role: "user", content: message.content });
 
-      var conversation = db.get(refId);
-      let author = message.author;
+				const gptResponse = await client.openai.chat.completions
+					.create({
+						model: client.modelName,
+						messages: conversation,
+					})
+					.catch((err) => {
+						console.error("OpenAI API error:", err);
+						return null;
+					});
 
-      conversation.push({
-        role: "user",
-        name: author.globalName.replaceAll(" ", "_") ? author.globalName.replaceAll(" ", "_") : author.username,
-        content: message.content,
-      });
+				clearInterval(typingInterval);
 
-      const gptResponse = await client.openai.chat.completions
-        .create({
-          model: "gpt-4",
-          messages: conversation,
-        })
-        .catch((err) => {
-          console.log(err);
-        });
-      clearInterval(typingInterval);
+				if (!gptResponse) {
+					message.reply("An error occurred or was rate limited.").catch(console.error);
+					return;
+				}
 
-      if (!gptResponse) {
-        message.reply("An error occurred or was rate limited.");
-        return;
-      }
+				let replyContent = gptResponse.choices[0].message.content;
+				if (replyContent.length > 2000) replyContent = replyContent.substring(0, 1997) + "...";
+				replyContent = sanitizeReplyContent(replyContent);
 
-      let botReply = await message.reply({ content: gptResponse.choices[0].message.content.replaceAll("_", " "), fetchReply: true });
+				const botReply = await message.reply({ content: replyContent, fetchReply: true });
+				conversation.push({ role: "assistant", content: replyContent });
+				await db.set(`ask.${botReply.id}`, conversation);
+			} catch (error) {
+				clearInterval(typingInterval);
+				console.error("Error in ask follow-up:", error);
+				message.reply("An error occurred while processing your request.").catch(console.error);
+			} finally {
+				client.askFollowUpInProgress.delete(refId);
+			}
+			return;
+		}
 
-      conversation.push({
-        role: "system",
-        content: gptResponse.choices[0].message.content,
-      });
+		const conversationData = await db.get(refId);
+		if (conversationData) {
+			if (client.summarizeFollowUpInProgress.has(refId)) return;
+			client.summarizeFollowUpInProgress.add(refId);
+			const typingInterval = setInterval(() => {
+				message.channel.sendTyping();
+			}, 5000);
 
-      db.set(botReply.id, conversation);
-    }
-  }
+			try {
+				var conversation = conversationData;
+				let author = message.author;
+				let user = message.member?.displayName || author.globalName || author.username;
 
-  // let prefix = botconfig.prefix;
-  // let messageArray = message.content.split(" ");
-  // let hasPrefix = messageArray[0][0] === prefix;
+				conversation.push({
+					role: "user",
+					name: user.replaceAll(" ", "_"),
+					content: `${user}: ${message.content}`,
+				});
 
-  // When F phrases are detected bot will auto send "F" in response (Cooldown of 15s)
-  let f_arr = ["f in the chat", "f in chat"];
-  if (message.content.toLowerCase() == "f" || f_arr.some((f) => message.content.toLowerCase().includes(f))) {
-    if (db.get("F_cooldown") && Date.now() - db.get("F_cooldown") < 15000) return;
-    db.set("F_cooldown", Date.now());
-    message.channel.send("F");
-  }
+				const gptResponse = await client.openai.chat.completions
+					.create({
+						model: client.modelName,
+						messages: conversation,
+					})
+					.catch((err) => {
+						console.error("OpenAI API error:", err);
+						return null;
+					});
 
-  // When GG phrases are detected bot will auto send "GG" in response (Cooldown of 15s)
-  let gg_arr = ["gg in the chat", "gg in chat"];
-  if (message.content.toLowerCase() == "gg" || gg_arr.some((gg) => message.content.toLowerCase().includes(gg))) {
-    if (db.get("gg_cooldown") && Date.now() - db.get("gg_cooldown") < 15000) return;
-    db.set("gg_cooldown", Date.now());
-    message.channel.send("gg");
-  }
+				clearInterval(typingInterval);
 
-  // Logic for channel message streaks
-  // If a specific message in a certain channel is repeated at least 3 times it becomes a streak
-  // The 'lastmsg' and 'msgcount' are nested Maps within a larger client.counter Map
-  // Each channel is given a Map to account for streaks using their channel id
-  if (message.content != "") {
-    if (!client.counter.get(message.channel.id)) {
-      let obj = new Map();
-      obj.set("lastmsg", message.content.toLowerCase());
-      obj.set("msgcount", 0);
-      client.counter.set(message.channel.id, obj);
-    } else {
-      let msgCount = client.counter.get(message.channel.id).get("msgcount");
-      let msgDuped = client.counter.get(message.channel.id).get("lastmsg");
-      if (message.content.toLowerCase() == msgDuped.toLowerCase()) {
-        client.counter.get(message.channel.id).set("msgcount", msgCount + 1);
-      } else if (msgCount >= 2) {
-        client.counter.get(message.channel.id).set("lastmsg", message.content);
-        client.counter.get(message.channel.id).set("msgcount", 0);
-        message.channel.send(`**${msgCount + 1}X Streak** for message: "${msgDuped}" broken by <@${message.author.id}>`);
-      } else {
-        client.counter.get(message.channel.id).set("lastmsg", message.content);
-        client.counter.get(message.channel.id).set("msgcount", 0);
-      }
-    }
-  }
+				if (!gptResponse) {
+					message.reply("An error occurred or was rate limited.").catch(console.error);
+					return;
+				}
+
+				const summarizeReplyContent = sanitizeReplyContent(gptResponse.choices[0].message.content.replaceAll("_", " "));
+				let botReply = await message.reply({ content: summarizeReplyContent, fetchReply: true });
+
+				conversation.push({
+					role: "system",
+					content: gptResponse.choices[0].message.content,
+				});
+
+				await db.set(botReply.id, conversation);
+			} catch (error) {
+				clearInterval(typingInterval);
+				console.error("Error in summarize follow-up:", error);
+				message.reply("An error occurred while processing your request.").catch(console.error);
+			} finally {
+				client.summarizeFollowUpInProgress.delete(refId);
+			}
+		}
+	}
+
+	// let messageArray = message.content.split(" ");
+	// let hasPrefix = messageArray[0][0] === prefix;
+
+	// When F phrases are detected bot will auto send "F" in response (Cooldown of 15s)
+	const f_arr = ["f in the chat", "f in chat"];
+	if (message.content.toLowerCase() == "f" || f_arr.some((f) => message.content.toLowerCase().includes(f))) {
+		const fCooldown = await db.get("F_cooldown");
+		if (fCooldown && Date.now() - fCooldown < 15000) return;
+		await db.set("F_cooldown", Date.now());
+		message.channel.send("F");
+	}
+
+	// When GG phrases are detected bot will auto send "GG" in response (Cooldown of 15s)
+	const gg_arr = ["gg in the chat", "gg in chat"];
+	if (message.content.toLowerCase() == "gg" || gg_arr.some((gg) => message.content.toLowerCase().includes(gg))) {
+		const ggCooldown = await db.get("gg_cooldown");
+		if (ggCooldown && Date.now() - ggCooldown < 15000) return;
+		await db.set("gg_cooldown", Date.now());
+		message.channel.send("gg");
+	}
+
+	// Logic for channel message streaks
+	// If a specific message in a certain channel is repeated at least 3 times it becomes a streak
+	// The 'lastmsg' and 'msgcount' are nested Maps within a larger client.counter Map
+	// Each channel is given a Map to account for streaks using their channel id
+	if (message.content != "") {
+		if (!client.counter.get(message.channel.id)) {
+			let obj = new Map();
+			obj.set("lastmsg", message.content.toLowerCase());
+			obj.set("msgcount", 0);
+			client.counter.set(message.channel.id, obj);
+		} else {
+			let msgCount = client.counter.get(message.channel.id).get("msgcount");
+			let msgDuped = client.counter.get(message.channel.id).get("lastmsg");
+			if (message.content.toLowerCase() == msgDuped.toLowerCase()) {
+				client.counter.get(message.channel.id).set("msgcount", msgCount + 1);
+			} else if (msgCount >= 2) {
+				client.counter.get(message.channel.id).set("lastmsg", message.content);
+				client.counter.get(message.channel.id).set("msgcount", 0);
+				message.channel.send(`**${msgCount + 1}X Streak** for message: "${msgDuped}" broken by <@${message.author.id}>`);
+			} else {
+				client.counter.get(message.channel.id).set("lastmsg", message.content);
+				client.counter.get(message.channel.id).set("msgcount", 0);
+			}
+		}
+	}
 });
 
 // Logic for logging message edits and populating a Map tied to message id
@@ -311,11 +394,19 @@ client.on("messageCreate", async (message) => {
 // });
 
 client.on("guildCreate", async (guild) => {
-  console.log(`Bot added to guild ${guild.name}.`);
+	console.log(`Bot added to guild ${guild.name}.`);
 });
 
 client.on("guildDelete", async (guild) => {
-  console.log(`Bot removed from guild ${guild.name}.`);
+	console.log(`Bot removed from guild ${guild.name}.`);
+});
+
+process.on("unhandledRejection", (error) => {
+	console.error("Unhandled promise rejection:", error);
+});
+
+process.on("uncaughtException", (error) => {
+	console.error("Uncaught exception:", error);
 });
 
 client.login(token);

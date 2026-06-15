@@ -1,6 +1,5 @@
 const Discord = require("discord.js");
 const { SlashCommandBuilder } = require("@discordjs/builders");
-const botconfig = require("../botconfig.json");
 const colors = require("../colors.json");
 
 module.exports = {
@@ -12,7 +11,7 @@ module.exports = {
   options: "[channel] [message]",
   async execute(interaction, args, client) {
     if (!interaction.channel.permissionsFor(interaction.member).has("MANAGE_CHANNELS"))
-      return interaction.reply({ content: "Sorry, you don't have access to that command.", ephemeral: true });
+      return interaction.reply({ content: "Sorry, you don't have access to that command.", flags: Discord.MessageFlags.Ephemeral });
 
     let argsresult = interaction.options.getString("message");
     let mChannel = interaction.options.getChannel("channel");

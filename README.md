@@ -1,9 +1,7 @@
 # ben-b0t
 
 [![Discord.js](https://img.shields.io/badge/discord.js-v14-blue?style=for-the-badge&logo=discord)](https://www.npmjs.com/package/discord.js)
-   [![npm](https://img.shields.io/badge/npm-v18.19.0-red?style=for-the-badge&logo=npm)](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm)
-   [![Node.js](https://img.shields.io/badge/Node.js-v16.14.2-brightgreen?style=for-the-badge&logo=node.js)](https://nodejs.org/en/)
-   [![Twitch API](https://img.shields.io/badge/Twitch%20API-Doc-blueviolet?style=for-the-badge&logo=twitch)](https://dev.twitch.tv/docs/)
+[![Node.js](https://img.shields.io/badge/Node.js-v20-brightgreen?style=for-the-badge&logo=node.js)](https://nodejs.org/en/)
 
 ## Discord Bot written in JavaScript using discord.js v14
 
@@ -13,73 +11,84 @@ This project began Fall 2020 and was published to a public repo on 04/24/21
 
 2024 Rewrite to focus on complying with Discord.js v14
 
+2026 Rewrite to focus on bot templating and modular commands enabled by API keys, abstracting guild/custom details
+
 ## 🤖 A simple, personalized Discord Bot to interact and moderate a Discord server.
 
 Overall a very interactive project that allowed me to learn more about Data Structures, String manipulation, OAuth Flows, and REST APIs.
 
-## 👾 Over 20+ Commands ranging from moderation, information, and fun.
+## ⚙️ Setup
 
-- 🚨 **Moderation**: `ban`, `kick`, `mute`, `modclear`, `shutdown`, and more
-- 🔎 **Information**: `define`, `syn`, `find [Google Image Search]`, `weather`, `summarize (GPT-4 Enabled)`and more
-- 🎊 **Fun**: `8ball`, `decide`, `play`, and more
-- 💬 Log chat message streaks and those who willingly or accidentally break them!
-- 📚 Quickly find images, definitions, YouTube videos, and more with ease!
-- 🎵 Queue and play videos from YouTube to create music sessions with friends.
+1. `git clone <your-repo-url> && cd <repo>`
+2. `npm install`
+3. `cp .env.example .env`
+4. Fill in the required variables in `.env` (see table below).
+5. `npm start`
 
-# ✨ GPT-4 Integration
+### Environment variables
 
-- `/summarize` utilizes OpenAI's GPT-4 API to review and summarize messages in a given Discord channel.
-- The command also supports follow up questions via replying to the interaction message.
-- The bot will then track the current conversation to help clarify summaries and answer follow-up questions.
-- Message logging is done via quick.db meaning it is all stored locally and is never uploaded anywhere.
-  - For more a more persistent solution consider utilizing a MongoDB cluster
+| Variable                                                                                                            | Required | Enables                                                         |
+| ------------------------------------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------- |
+| `TOKEN`                                                                                                             | ✅       | Discord bot login                                               |
+| `CLIENT_ID`                                                                                                         | ✅       | Slash command registration                                      |
+| `GUILD_ID`                                                                                                          | —        | Instant command registration to a dev guild                     |
+| `OPENROUTER_KEY`                                                                                                    | —        | `/ask`, `/summarize`                                            |
+| `WEBSTER_KEY`                                                                                                       | —        | `/define`                                                       |
+| `ANNOUNCEMENT_CHANNEL_ID` + `CALENDAR_ID` + `G_CALENDAR_CLIENT_ID` + `G_CALENDAR_CLIENT_SECRET` + `G_REFRESH_TOKEN` | —        | Daily Google Calendar event announcements (all five required)   |
+| `EXCLUDED_ROLES`                                                                                                    | —        | Hide role-divider roles in `/userinfo` (comma-separated IDs)    |
+| `BOT_NAME`                                                                                                          | —        | Name the bot uses in `/ask`                                     |
+| `BOT_ACTIVITY`                                                                                                      | —        | "Watching" status text                                          |
+| `LOADING_EMOJI`                                                                                                     | —        | Loading emoji; unicode or custom `<a:name:id>` (defaults to ⏳) |
+| `COLOR_SCHEME`                                                                                                      | —        | Default embed color (decimal int)                               |
 
-## 📺 Twitch API Integration
+Features with unset variables are skipped gracefully; the bot runs with only `TOKEN` and `CLIENT_ID` set.
 
-- Deprecated/Not in use by current version
-- Client Credentials OAuth Flow
-- Return information about a given streamer username with the `twitch [username]` command.
-- Options to setup a CronJob to automatically send Twitch clips of a given streamer to a Discord channel.
-  - Do note that this command is used and tested on a smaller channel.
-  - There is no spam prevention and thus any clips within the past day are sent automatically to a given channel.
+## 👾 Slash commands across moderation, information, and fun
+
+- 🚨 **Moderation**: `clear`, `modclear` (admin commands are role/permission gated)
+- 🔎 **Information**: `define`, `syn`, `find` (DuckDuckGo image search), `weather`, `userinfo`, `avatar`
+- 🤖 **AI**: `ask`, `summarize` (powered by OpenRouter)
+- 🎊 **Fun**: `8ball`, `decide`, `say`
+- 📅 **Calendar**: `checkevents` plus scheduled daily event announcements via Google Calendar API
+
+## ✨ AI Integration (OpenRouter)
+
+- `/ask` and `/summarize` talk to [OpenRouter](https://openrouter.ai) through the `openai` SDK, so you can point them at any supported model by setting `OPENROUTER_KEY`.
+- `/summarize` reviews and summarizes recent messages in a channel, and supports follow-up questions by replying to the bot's message — it tracks the conversation to clarify and answer follow-ups.
+- Vision is supported: `/ask` can reason about an attached image or quoted message.
+- Message logging is done via quick.db, meaning it is all stored locally and is never uploaded anywhere.
+  - For a more persistent solution consider a hosted database.
 
 ## 📅 Google Calendar API Integration
 
-- Requires Google API and Calendar IDs (See src/botconfig.json)
+- Requires Google API and Calendar IDs (see `.env.example`)
 - Scheduled Cron jobs to check events from a Google Calendar.
 - Posts an embed containing event title, description, and any links.
 - Supports all-day events as well as scheduled events.
 - Cron job can be configured to check more frequently.
+- Disabled gracefully if the calendar variables are not set.
 
 ## 🧰 Debugging / Notes
 
-- If you are uploading this to a public repo be sure to exclude botconfig.json in the .gitignore
-- Note that some commands may use the `quick.db` package.
-  - Trying to deploy with services such as Heroku may not support persistent long term storage.
-  - Heroku reruns daily so quick.db essentially restarts everyday.
+- Note that some commands use the `quick.db` package (backed by SQLite).
+  - Hosts without persistent disk (e.g. some PaaS free tiers) may reset this storage on restart.
   - Check with the provider FAQs to see if there is an alternative approach.
-- The help command excludes some moderation / bot config commands from general public access; adjust as necessary.
-- Some commands may become deprecated/removed as Discord.js changes.
-- Some commands are tailored specifically with botconfig.json or specific server settings. This repo mainly serves as a way for other developers to find inspiration for new commands and improve the ones that are currently here.
+- The help command excludes some moderation / admin commands from general public access; adjust as necessary.
+- Some commands may become deprecated/removed as discord.js changes.
+- This repo mainly serves as a way for other developers to find inspiration for new commands and improve the ones that are currently here.
 - Helpful documentation that I referenced:
-  - [Discord Dev Docs on Slash Commands](https://discord.com/developers/docs/interactions/slash-commands)
-- [patch-package](https://www.npmjs.com/package/patch-package) edits:
-  - stockx-api/index.js require path fix to point to './src/classes/stockx.js'
-  - Temp fix to youtube player dependency to prevent audio from cutting out.
+  - [Discord Dev Docs on Slash Commands](https://discord.com/developers/docs/interactions/application-commands)
 
-## 🛠 Dependencies Include:
+## 🛠 Key Dependencies
 
-- [openai](https://www.npmjs.com/package/openai)
-- [distube](https://www.npmjs.com/package/distube)
-- [canvacord](https://canvacord.js.org/#/)
-- [node-fetch](https://www.npmjs.com/package/node-fetch)
-- [weather-js](https://www.npmjs.com/package/weather-js)
-- [novelcovid](https://www.npmjs.com/package/novelcovid)
-- [images-scraper](https://www.npmjs.com/package/images-scraper)
-- [thesaurus](https://www.npmjs.com/package/thesaurus)
-- [cron](https://www.npmjs.com/package/cron)
-- [quick.db](https://www.npmjs.com/package/quick.db)
-- [request](https://www.npmjs.com/package/request)
-- [mathjs](https://www.npmjs.com/package/mathjs)
-- [ytsr](https://www.npmjs.com/package/ytsr)
-- [ms](https://www.npmjs.com/package/ms)
+- [discord.js](https://www.npmjs.com/package/discord.js) — Discord API client (v14)
+- [openai](https://www.npmjs.com/package/openai) — AI client, pointed at OpenRouter
+- [googleapis](https://www.npmjs.com/package/googleapis) — Google Calendar integration
+- [quick.db](https://www.npmjs.com/package/quick.db) / [better-sqlite3](https://www.npmjs.com/package/better-sqlite3) — local storage
+- [axios](https://www.npmjs.com/package/axios) + [node-superfetch](https://www.npmjs.com/package/node-superfetch) — HTTP requests
+- [weather-js](https://www.npmjs.com/package/weather-js) — `/weather`
+- [thesaurus](https://www.npmjs.com/package/thesaurus) — `/syn`
+- [mathjs](https://www.npmjs.com/package/mathjs) — `/math`
+- [cron](https://www.npmjs.com/package/cron) — scheduled calendar announcements
+- [dotenv](https://www.npmjs.com/package/dotenv) — environment configuration
+- [ms](https://www.npmjs.com/package/ms) — human-readable durations

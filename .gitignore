@@ -1,2 +1,5 @@
 node_modules/
 json.sqlite
+*-player-script.js
+*-base.js
+.env

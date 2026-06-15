@@ -1,6 +1,5 @@
 const Discord = require("discord.js");
 const { SlashCommandBuilder } = require("@discordjs/builders");
-const botconfig = require("../botconfig.json");
 const colors = require("../colors.json");
 const math = require("mathjs");
 
@@ -28,7 +27,7 @@ module.exports = {
         embeds: [embed],
       });
     } catch (e) {
-      return interaction.reply({ content: "Sorry I couldn't compute that. It may not be a valid calculation.", ephemeral: true });
+      return interaction.reply({ content: "Sorry I couldn't compute that. It may not be a valid calculation.", flags: Discord.MessageFlags.Ephemeral });
     }
   },
 };

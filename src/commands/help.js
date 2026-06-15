@@ -1,6 +1,6 @@
 const Discord = require("discord.js");
 const { SlashCommandBuilder } = require("@discordjs/builders");
-const botconfig = require("../botconfig.json");
+const config = require("../config");
 const { ButtonBuilder, ActionRowBuilder } = require("discord.js");
 
 module.exports = {
@@ -9,29 +9,34 @@ module.exports = {
   async execute(interaction, args, client) {
     let helpDesc = `These are the current commands available for use!`;
 
-    exclusions = ["help", "modclear", "say"];
+    exclusions = ["help", "modclear", "say", "checkevents"];
 
     var pages = {};
     var c = 0;
     pages[c] = [];
     var charCount = 0; //each embed can only have 1024 chars max
     client.commands.forEach((value, key) => {
-      if (!exclusions.includes(key)) {
-        if (charCount > 400) {
-          c += 1;
-          pages[c] = [];
-          charCount = 0;
-        }
+      if (exclusions.includes(key)) return;
 
-        pages[c].push(`**/${key}** ${value.options} \n ${value.data.description}`);
-        charCount += key.length + value.options.length + value.data.description.length + 10;
+      // Skip context-menu / non-slash commands: they have no text description to list.
+      const description = value.data && value.data.description;
+      if (!description) return;
+      const options = value.options || "";
+
+      if (charCount > 400) {
+        c += 1;
+        pages[c] = [];
+        charCount = 0;
       }
+
+      pages[c].push(`**/${key}** ${options} \n ${description}`);
+      charCount += key.length + options.length + description.length + 10;
     });
 
     var embeds = [];
     for (var i = 0; i < Object.keys(pages).length; i++) {
       let embed = new Discord.EmbedBuilder()
-        .setColor(botconfig.COLOR_SCHEME)
+        .setColor(config.COLOR_SCHEME)
         .setTitle(`Active Commands | Page ${i + 1}`)
         .setDescription(pages[i].join("\n\n"))
         .setFooter({
@@ -43,13 +48,13 @@ module.exports = {
 
     const nextBtn = new ButtonBuilder().setLabel("Next").setCustomId("help_next").setStyle("Primary");
     const prevBtn = new ButtonBuilder().setLabel("Prev").setCustomId("help_prev").setStyle("Primary");
-    prevBtn.disabled = true;
+    prevBtn.setDisabled(true);
 
     const row = new ActionRowBuilder().addComponents(prevBtn, nextBtn);
 
     var currInd = 0;
     const author = interaction.user;
-    await interaction.reply({ embeds: [embeds[0]], components: [row], ephemeral: true });
+    await interaction.reply({ embeds: [embeds[0]], components: [row], flags: Discord.MessageFlags.Ephemeral });
 
     if (currInd >= embeds.length) return;
 
@@ -66,14 +71,14 @@ module.exports = {
       //console.log(btn.customId)
       const id = btn.customId;
       if (id === "help_next") {
-        prevBtn.disabled = false;
+        prevBtn.setDisabled(false);
         currInd++;
         let embed = embeds[currInd];
 
         if (currInd + 1 == embeds.length) {
-          nextBtn.disabled = true;
+          nextBtn.setDisabled(true);
         } else {
-          nextBtn.disabled = false;
+          nextBtn.setDisabled(false);
         }
         const row = new ActionRowBuilder().addComponents(prevBtn, nextBtn);
         await interaction.editReply({
@@ -81,12 +86,12 @@ module.exports = {
           embeds: [embed],
         });
       } else if (id === "help_prev") {
-        nextBtn.disabled = false;
+        nextBtn.setDisabled(false);
         currInd--;
         let embed = embeds[currInd];
 
         if (currInd === 0) {
-          prevBtn.disabled = true;
+          prevBtn.setDisabled(true);
         }
         const row = new ActionRowBuilder().addComponents(prevBtn, nextBtn);
         await interaction.editReply({

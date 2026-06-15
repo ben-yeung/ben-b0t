@@ -1,6 +1,5 @@
 const Discord = require("discord.js");
 const { SlashCommandBuilder } = require("@discordjs/builders");
-const botconfig = require("../botconfig.json");
 const colors = require("../colors.json");
 
 module.exports = {

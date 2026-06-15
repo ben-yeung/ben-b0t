@@ -1,6 +1,6 @@
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder } = require("discord.js");
 const { SlashCommandBuilder } = require("@discordjs/builders");
-const botconfig = require("../botconfig.json");
+const config = require("../config");
 const colors = require("../colors.json");
 const fetch = require("axios");
 
@@ -22,7 +22,7 @@ module.exports = {
     // // Fetches Server Profile PFP
     let res = await fetch.get(`https://discord.com/api/guilds/${interaction.guild.id}/members/${user.id}`, {
       headers: {
-        Authorization: `Bot ${botconfig.TOKEN}`,
+        Authorization: `Bot ${config.TOKEN}`,
       },
     });
 

@@ -1,6 +1,5 @@
 const Discord = require("discord.js");
 const { SlashCommandBuilder } = require("@discordjs/builders");
-const botconfig = require("../botconfig.json");
 const colors = require("../colors.json");
 
 module.exports = {
@@ -60,7 +59,7 @@ module.exports = {
     } else {
       return interaction.reply({
         content: "You must enter at least two choices separated by 'or' EX: /decide do homework or play basketball",
-        ephemeral: true,
+        flags: Discord.MessageFlags.Ephemeral,
       });
     }
   },

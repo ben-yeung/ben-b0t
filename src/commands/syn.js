@@ -1,6 +1,5 @@
 const Discord = require("discord.js");
 const { SlashCommandBuilder } = require("@discordjs/builders");
-const botconfig = require("../botconfig.json");
 const colors = require("../colors.json");
 const thes = require("thesaurus");
 
@@ -20,7 +19,7 @@ module.exports = {
       return interaction.reply({
         content:
           "I couldn't find anything for that word. Please ensure to only have one word at a time. Also try to avoid plural forms of words!",
-        ephemeral: true,
+        flags: Discord.MessageFlags.Ephemeral,
       });
     }
 

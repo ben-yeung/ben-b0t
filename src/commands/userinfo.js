@@ -1,6 +1,6 @@
 const Discord = require("discord.js");
 const { SlashCommandBuilder } = require("@discordjs/builders");
-const botconfig = require("../botconfig.json");
+const config = require("../config");
 const colors = require("../colors.json");
 
 module.exports = {
@@ -12,8 +12,8 @@ module.exports = {
   async execute(interaction, args, client) {
     var user = interaction.options.getUser("user");
 
-    // removing roles that are not relevant (role dividers)
-    const excludedRoles = ["821543047832797214", "821544278063972372", "821543454654857247"];
+    // removing roles that are not relevant (role dividers), configured via EXCLUDED_ROLES
+    const excludedRoles = config.EXCLUDED_ROLES;
 
     const member = await interaction.guild.members.fetch(user.id);
 

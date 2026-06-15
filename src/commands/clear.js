@@ -1,6 +1,5 @@
 const Discord = require("discord.js");
 const { SlashCommandBuilder } = require("@discordjs/builders");
-const botconfig = require("../botconfig.json");
 const colors = require("../colors.json");
 
 module.exports = {
@@ -32,10 +31,10 @@ module.exports = {
 
       await interaction.channel.bulkDelete(toDelete, true);
 
-      return interaction.reply({ content: `Successfully deleted ${count} messages`, ephemeral: true });
+      return interaction.reply({ content: `Successfully deleted ${count} messages`, flags: Discord.MessageFlags.Ephemeral });
     } catch (e) {
       console.log(e);
-      return interaction.reply({ content: `Encountered an issue while trying to delete.`, ephemeral: true });
+      return interaction.reply({ content: `Encountered an issue while trying to delete.`, flags: Discord.MessageFlags.Ephemeral });
     }
   },
 };

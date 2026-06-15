@@ -1,0 +1,40 @@
+const { SlashCommandBuilder } = require("@discordjs/builders");
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require("discord.js");
+const { fetchTodaysEvents, buildEventEmbeds } = require("../utils/calendar");
+
+module.exports = {
+	data: new SlashCommandBuilder()
+		.setName("checkevents")
+		.setDescription("Preview today's Google Calendar events and send to announcements. [Admin Only]"),
+	async execute(interaction, args, client) {
+		if (!interaction.channel.permissionsFor(interaction.member).has("ADMINISTRATOR")) {
+			return interaction.reply({
+				content: "Sorry you can't use that!",
+				flags: MessageFlags.Ephemeral,
+			});
+		}
+
+		await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+		try {
+			const events = await fetchTodaysEvents(client.calendar);
+
+			if (!events || !events.length) {
+				return interaction.editReply({ content: "No events found for today." });
+			}
+
+			const embeds = buildEventEmbeds(events);
+			const row = new ActionRowBuilder().addComponents(
+				new ButtonBuilder()
+					.setCustomId("calendar_send_announcements")
+					.setLabel("Send to #announcements")
+					.setStyle(ButtonStyle.Primary)
+			);
+
+			await interaction.editReply({ embeds, components: [row] });
+		} catch (err) {
+			console.error("Error in /checkevents:", err);
+			await interaction.editReply({ content: "Failed to fetch events. Check the console." });
+		}
+	},
+};
