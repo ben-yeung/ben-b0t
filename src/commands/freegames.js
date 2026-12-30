@@ -1,0 +1,42 @@
+const { SlashCommandBuilder, EmbedBuilder } = require("discord.js");
+const config = require("../config");
+const { getJson } = require("../utils/getJson");
+
+const MAX_GAMES = 10;
+const STORES = { "Epic Games Store": "Epic", Steam: "Steam", GOG: "GOG" };
+
+function formatGame({ title, worth, platforms, end_date, open_giveaway_url }) {
+	const name = title.replace(/\s*\([^)]*\)/g, "").replace(/\s*giveaway\s*$/i, "").trim();
+	const stores = Object.keys(STORES).filter((s) => platforms.includes(s)).map((s) => STORES[s]);
+	// end_date has no time zone, so only show the day
+	const ends = /^\d{4}-(\d\d)-(\d\d)/.exec(end_date);
+	const details = [stores.join(" / "), worth !== "N/A" && `~~${worth}~~ Free`, ends ? `until ${Number(ends[1])}/${Number(ends[2])}` : "no end date listed"];
+	return `**[${name}](${open_giveaway_url})**\n${details.filter(Boolean).join(" | ")}`;
+}
+
+module.exports = {
+	data: new SlashCommandBuilder().setName("freegames").setDescription("See which PC games are free to keep right now on Epic, Steam and GOG."),
+	options: "",
+	async execute(interaction, args, client) {
+		await interaction.deferReply();
+		try {
+			// https://www.gamerpower.com/api-read - free, no key, asks for a credit link
+			const results = await getJson("https://www.gamerpower.com/api/filter", { platform: "epic-games-store.steam.gog", type: "game", "sort-by": "popularity" });
+			// With no matches the API returns a status object instead of a list
+			const games = Array.isArray(results) ? results.filter((g) => g.status === "Active") : [];
+			if (!games.length) return interaction.editReply("No free games on Epic, Steam or GOG right now. Check back soon!");
+
+			const embed = new EmbedBuilder()
+				.setTitle("Free games right now")
+				.setURL("https://www.gamerpower.com")
+				.setColor(config.COLOR_SCHEME)
+				.setDescription(games.slice(0, MAX_GAMES).map(formatGame).join("\n\n"))
+				.setImage(games[0].image)
+				.setFooter({ text: `${games.length > MAX_GAMES ? `Top ${MAX_GAMES} of ${games.length} | ` : ""}Data from GamerPower.com` });
+			return interaction.editReply({ embeds: [embed] });
+		} catch (error) {
+			console.error("Free games error:", error.message);
+			return interaction.editReply("Something went wrong while checking for free games. Try again in a bit.");
+		}
+	},
+};

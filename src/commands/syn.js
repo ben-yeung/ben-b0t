@@ -1,35 +1,43 @@
-const Discord = require("discord.js");
-const { SlashCommandBuilder } = require("@discordjs/builders");
-const colors = require("../colors.json");
-const thes = require("thesaurus");
+const { SlashCommandBuilder, EmbedBuilder } = require("discord.js");
+const { getJson } = require("../utils/getJson");
+
+const MAX_WORDS = 30;
+
+// https://www.datamuse.com/api - free, no key. rel_syn = strict synonyms, ml = similar meaning.
+async function lookup(relation, word) {
+	const results = await getJson("https://api.datamuse.com/words", { [relation]: word, max: MAX_WORDS });
+	return results.map((r) => r.word);
+}
 
 module.exports = {
-  data: new SlashCommandBuilder()
-    .setName("syn")
-    .setDescription("Fetch synonyms for a given word")
-    .addStringOption((option) => option.setName("word").setDescription("Word to lookup in thesaurus").setRequired(true)),
-  options: "[word]",
-  async execute(interaction, args, client) {
-    const query = interaction.options.getString("word");
-    let results = thes.find(query);
+	data: new SlashCommandBuilder()
+		.setName("syn")
+		.setDescription("Fetch synonyms for a given word")
+		.addStringOption((option) => option.setName("word").setDescription("Word to lookup in thesaurus").setRequired(true).setMaxLength(100)),
+	options: "[word]",
+	async execute(interaction, args, client) {
+		const word = interaction.options.getString("word").trim();
+		await interaction.deferReply();
 
-    let synon = results.join(", ");
+		try {
+			let label = "Synonyms";
+			let words = await lookup("rel_syn", word);
+			if (!words.length) {
+				label = "No exact synonyms, but these are related";
+				words = await lookup("ml", word);
+			}
+			if (!words.length) {
+				return interaction.editReply({ content: `I couldn't find anything for **${word}**.`, allowedMentions: { parse: [] } });
+			}
 
-    if (synon.length == 0) {
-      return interaction.reply({
-        content:
-          "I couldn't find anything for that word. Please ensure to only have one word at a time. Also try to avoid plural forms of words!",
-        flags: Discord.MessageFlags.Ephemeral,
-      });
-    }
-
-    const embed = new Discord.EmbedBuilder()
-      .setTitle(query)
-      .setColor("Orange")
-      .addFields([{ name: "Synonyms", value: synon }]);
-
-    return interaction.reply({
-      embeds: [embed],
-    });
-  },
+			const embed = new EmbedBuilder()
+				.setTitle(word)
+				.setColor("Orange")
+				.addFields([{ name: label, value: words.join(", ").slice(0, 1024) }]);
+			return interaction.editReply({ embeds: [embed] });
+		} catch (error) {
+			console.error("Synonym lookup error:", error.message);
+			return interaction.editReply("Something went wrong while looking that up. Try again in a bit.");
+		}
+	},
 };

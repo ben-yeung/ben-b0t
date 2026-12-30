@@ -34,16 +34,12 @@ exports.initializeCommands = async (client) => {
   //     return Promise.all(promises);
   //   });
 
-  // Register globally (takes a while to cache). Always runs.
+  // Global commands show up in every server, usually right away
   await rest.put(Routes.applicationCommands(config.CLIENT_ID), { body: commands });
+  console.log(`Successfully loaded ${count} commands globally.`);
 
-  // If a dev guild is configured, also register there for instant availability.
+  // Commands used to be registered in the dev guild as well, which listed each one twice there. Remove those copies.
   if (config.GUILD_ID) {
-    await rest
-      .put(Routes.applicationGuildCommands(config.CLIENT_ID, config.GUILD_ID), { body: commands })
-      .then(() => console.log(`Successfully loaded ${count} commands to dev guild.`))
-      .catch(console.error);
-  } else {
-    console.log(`Successfully loaded ${count} commands globally.`);
+    await rest.put(Routes.applicationGuildCommands(config.CLIENT_ID, config.GUILD_ID), { body: [] }).catch(console.error);
   }
 };

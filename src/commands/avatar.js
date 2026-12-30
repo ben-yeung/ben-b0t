@@ -1,73 +1,29 @@
-const { EmbedBuilder, ActionRowBuilder, ButtonBuilder } = require("discord.js");
-const { SlashCommandBuilder } = require("@discordjs/builders");
-const config = require("../config");
+const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
 const colors = require("../colors.json");
-const fetch = require("axios");
+const { startButtonSession } = require("../utils/buttonSession");
+
+function buildPage(user, url, button) {
+	const embed = new EmbedBuilder().setTitle(`${user.username}'s Profile Picture`).setURL(url).setImage(url).setColor(colors.green_light).setTimestamp();
+	return { embeds: [embed], components: button ? [new ActionRowBuilder().addComponents(button)] : [] };
+}
 
 module.exports = {
-  data: new SlashCommandBuilder()
-    .setName("avatar")
-    .setDescription("Returns the avatar image of a given user")
-    .addUserOption((option) => option.setName("user").setDescription("Who do you request?").setRequired(true)),
-  options: "[user]",
-  async execute(interaction, args, client) {
-    let user = interaction.options.getUser("user");
+	data: new SlashCommandBuilder()
+		.setName("avatar")
+		.setDescription("Returns the avatar image of a given user")
+		.addUserOption((option) => option.setName("user").setDescription("Who do you request?").setRequired(true)),
+	options: "[user]",
+	async execute(interaction, args, client) {
+		const user = interaction.options.getUser("user");
+		const serverURL = interaction.options.getMember("user")?.avatarURL({ size: 1024 }); // null without a server-specific avatar
 
-    // This is the global avatar URL
-    const avatarURL = user.avatarURL({
-      dynamic: true,
-      size: 256,
-    });
+		const toggle = (label, id) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(ButtonStyle.Primary);
+		const globalPage = buildPage(user, user.displayAvatarURL({ size: 1024 }), serverURL && toggle("Show Server PFP", "avatarToggleServer"));
+		await interaction.reply(globalPage);
+		if (!serverURL) return;
 
-    // // Fetches Server Profile PFP
-    let res = await fetch.get(`https://discord.com/api/guilds/${interaction.guild.id}/members/${user.id}`, {
-      headers: {
-        Authorization: `Bot ${config.TOKEN}`,
-      },
-    });
-
-    var displayAvatarURL = `https://cdn.discordapp.com/guilds/${interaction.guild.id}/users/${user.id}/avatars/${res.data.avatar}?size=256`;
-
-    let avatarEmbed = new EmbedBuilder()
-      .setTitle(`${user.username}'s Profile Picture`)
-      .setImage(avatarURL)
-      .setColor(colors.green_light)
-      .setTimestamp();
-
-    let displayAvatarEmbed = new EmbedBuilder()
-      .setTitle(`${user.username}'s Profile Picture`)
-      .setImage(displayAvatarURL)
-      .setColor(colors.green_light)
-      .setTimestamp();
-
-    if (res.data.avatar != null) {
-      const showServer = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId("avatarToggleServer").setLabel("Show Server PFP").setStyle("Primary")
-      );
-
-      const showGlobal = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId("avatarToggleGlobal").setLabel("Show Global PFP").setStyle("Primary")
-      );
-
-      await interaction.reply({ embeds: [avatarEmbed], components: [showServer] });
-
-      const message = await interaction.fetchReply();
-      const filter = (btn) => {
-        return btn.user.id === interaction.user.id && btn.message.id == message.id;
-      };
-      const collector = interaction.channel.createMessageComponentCollector({ filter, time: 90000 });
-
-      collector.on("collect", async (btn) => {
-        if (btn.customId == "avatarToggleServer") {
-          await interaction.editReply({ embeds: [displayAvatarEmbed], components: [showGlobal] });
-        } else if (btn.customId == "avatarToggleGlobal") {
-          await interaction.editReply({ embeds: [avatarEmbed], components: [showServer] });
-        }
-
-        btn.deferUpdate();
-      });
-    } else {
-      return interaction.reply({ embeds: [avatarEmbed] });
-    }
-  },
+		const serverPage = buildPage(user, serverURL, toggle("Show Global PFP", "avatarToggleGlobal"));
+		const message = await interaction.fetchReply();
+		startButtonSession(interaction, message, (btn) => btn.update(btn.customId === "avatarToggleServer" ? serverPage : globalPage));
+	},
 };

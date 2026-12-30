@@ -1,13 +1,15 @@
 const { SlashCommandBuilder } = require("@discordjs/builders");
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require("discord.js");
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits, InteractionContextType } = require("discord.js");
 const { fetchTodaysEvents, buildEventEmbeds } = require("../utils/calendar");
 
 module.exports = {
 	data: new SlashCommandBuilder()
 		.setName("checkevents")
-		.setDescription("Preview today's Google Calendar events and send to announcements. [Admin Only]"),
+		.setDescription("Preview today's Google Calendar events and send to announcements. [Admin Only]")
+		.setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+		.setContexts(InteractionContextType.Guild),
 	async execute(interaction, args, client) {
-		if (!interaction.channel.permissionsFor(interaction.member).has("ADMINISTRATOR")) {
+		if (!interaction.channel.permissionsFor(interaction.member).has(PermissionFlagsBits.Administrator)) {
 			return interaction.reply({
 				content: "Sorry you can't use that!",
 				flags: MessageFlags.Ephemeral,

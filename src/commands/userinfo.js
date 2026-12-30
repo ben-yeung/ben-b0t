@@ -1,51 +1,43 @@
-const Discord = require("discord.js");
-const { SlashCommandBuilder } = require("@discordjs/builders");
+const { SlashCommandBuilder, EmbedBuilder, InteractionContextType } = require("discord.js");
 const config = require("../config");
 const colors = require("../colors.json");
 
+const MAX_FIELD = 1024;
+
+// Highest role first, leaving out @everyone and any in EXCLUDED_ROLES. Long lists end with "and X more".
+function listRoles(member) {
+	const roles = [...member.roles.cache.values()]
+		.filter((role) => role.id !== member.guild.id && !config.EXCLUDED_ROLES.includes(role.id))
+		.sort((a, b) => b.position - a.position)
+		.map((role) => `${role}`);
+	const shown = [...roles];
+	const text = () => [...shown, shown.length < roles.length && `and ${roles.length - shown.length} more`].filter(Boolean).join(" ");
+	while (text().length > MAX_FIELD) shown.pop();
+	return text() || "None";
+}
+
+const ago = (timestamp) => `<t:${Math.floor(timestamp / 1000)}:R>`;
+
 module.exports = {
-  data: new SlashCommandBuilder()
-    .setName("userinfo")
-    .setDescription("Fetches user's information relevant to the server/account.")
-    .addUserOption((option) => option.setName("user").setDescription("Who would you like to query?").setRequired(true)),
-  options: "[user]",
-  async execute(interaction, args, client) {
-    var user = interaction.options.getUser("user");
+	data: new SlashCommandBuilder()
+		.setName("userinfo")
+		.setDescription("Fetches user's information relevant to the server/account.")
+		.setContexts(InteractionContextType.Guild)
+		.addUserOption((option) => option.setName("user").setDescription("Who would you like to query?").setRequired(true)),
+	options: "[user]",
+	async execute(interaction, args, client) {
+		const user = interaction.options.getUser("user");
+		const member = interaction.options.getMember("user"); // null if they aren't in the server
 
-    // removing roles that are not relevant (role dividers), configured via EXCLUDED_ROLES
-    const excludedRoles = config.EXCLUDED_ROLES;
+		const embed = new EmbedBuilder()
+			.setTitle(user.tag)
+			.setThumbnail(user.displayAvatarURL({ size: 512 }))
+			.setDescription(`ID: ${user.id}${member ? "" : "\nNot in this server"}`)
+			.setColor(colors.cyan);
+		if (member) embed.addFields([{ name: "Roles", value: listRoles(member) }]);
+		if (member?.joinedTimestamp) embed.addFields([{ name: "Member Since", value: ago(member.joinedTimestamp), inline: true }]);
+		embed.addFields([{ name: "Account Created", value: ago(user.createdTimestamp), inline: true }]);
 
-    const member = await interaction.guild.members.fetch(user.id);
-
-    var roles =
-      member.roles.cache
-        .map((r) => r)
-        .filter((role) => !excludedRoles.includes(role.id))
-        .join(" ")
-        .replace("@everyone", "") || "None";
-
-    const embed = new Discord.EmbedBuilder()
-      .setTitle(`${member.user.tag}`)
-      .setThumbnail(
-        member.user.avatarURL({
-          dynamic: true,
-          size: 512,
-        })
-      )
-      .setDescription(`ID: ${member.user.id} `)
-      .addFields([
-        { name: "Roles", value: `${roles}`, inline: true },
-        { name: "Member Since ", value: `<t:${parseInt(member.joinedTimestamp / 1000)}:R>` },
-        { name: "Account Created", value: `<t:${parseInt(member.user.createdTimestamp / 1000)}:R>`, inline: true },
-      ])
-      // .addField("Roles", `${roles}`, true)
-      // .addField("Member Since ", `<t:${parseInt(member.joinedTimestamp / 1000)}:R>`)
-      // .addField("Account Created", `<t:${parseInt(member.user.createdTimestamp / 1000)}:R>`, true)
-      .setColor(colors.cyan);
-    // .setFooter({ text: `Status: ${member.presence.status}` });
-
-    await interaction.reply({
-      embeds: [embed],
-    });
-  },
+		return interaction.reply({ embeds: [embed] });
+	},
 };

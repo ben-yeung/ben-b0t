@@ -7,6 +7,8 @@ const { OpenAI } = require("openai");
 
 const client = new Discord.Client({
 	intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
+	// Never ping anyone because of text the bot repeats. Messages that should ping set their own allowedMentions.
+	allowedMentions: { parse: [], repliedUser: true },
 });
 
 const cron = require("cron");
@@ -14,6 +16,10 @@ const { QuickDB } = require("quick.db");
 const db = new QuickDB();
 const { sanitizeReplyContent } = require("./utils/sanitizeReply");
 const { fetchTodaysEvents, buildEventEmbeds } = require("./utils/calendar");
+const { TIME_ZONE } = require("./utils/timeZone");
+const { startReminders } = require("./utils/reminders");
+const { checkDailyLimit, followUpTooSoon, createCompletion, trimConversation, pruneConversations } = require("./utils/ai");
+const { restoreNames } = require("./commands/summarize");
 const { google } = require("googleapis");
 const { OAuth2 } = google.auth;
 
@@ -26,7 +32,7 @@ const openai = new OpenAI({
 	},
 });
 client.openai = openai;
-client.modelName = "google/gemini-3.1-flash-lite-preview";
+client.modelName = "google/gemini-3.1-flash-lite";
 client.visionModelName = "google/gemini-3-flash-preview";
 
 let calendar;
@@ -79,12 +85,17 @@ if (config.calendarEnabled) {
 		},
 		undefined,
 		true,
-		"America/Los_Angeles",
+		TIME_ZONE,
 	);
 	eventCheck.start();
 } else {
 	console.log("Calendar disabled (missing config)");
 }
+
+// Clear out old AI conversations at startup and once a day
+const pruneOldConversations = () => pruneConversations().catch((error) => console.error("Error pruning conversations:", error));
+pruneOldConversations();
+setInterval(pruneOldConversations, 24 * 60 * 60 * 1000);
 
 client.on("threadCreate", async (thread) => {
 	console.log("Thread created:", thread.name);
@@ -93,7 +104,6 @@ client.on("threadCreate", async (thread) => {
 	});
 });
 
-client.reminders = new Map(); // commands/remind.js command
 client.mute = new Map(); // commands/mute.js and commands/unmute.js commands
 client.logs = new Map(); // commands/log.js command
 client.counter = new Map(); // Keeping track of message streaks in client.on('message'...)
@@ -110,7 +120,7 @@ client.pendingAskMessage = new Map();
 client.on("interactionCreate", async (interaction) => {
 	// Handle the /checkevents "Send to #announcements" button
 	if (interaction.isButton() && interaction.customId === "calendar_send_announcements") {
-		if (!interaction.channel.permissionsFor(interaction.member).has("ADMINISTRATOR")) {
+		if (!interaction.channel.permissionsFor(interaction.member).has(Discord.PermissionFlagsBits.Administrator)) {
 			return interaction.reply({ content: "You do not have permission to do this.", flags: Discord.MessageFlags.Ephemeral });
 		}
 		await interaction.deferUpdate();
@@ -131,6 +141,15 @@ client.on("interactionCreate", async (interaction) => {
 		return;
 	}
 	if (interaction.isModalSubmit()) {
+		const { REMIND_MODAL_PREFIX, handleRemindModal } = require("./commands/remindMessage.js");
+		if (interaction.customId.startsWith(REMIND_MODAL_PREFIX)) {
+			return handleRemindModal(interaction).catch((error) => {
+				console.error("Error in remind-about-message modal:", error);
+				const reply = { content: "Something went wrong while setting that reminder.", flags: Discord.MessageFlags.Ephemeral };
+				return (interaction.deferred ? interaction.editReply(reply.content) : interaction.reply(reply)).catch(console.error);
+			});
+		}
+
 		const { ASK_ABOUT_MESSAGE_MODAL_ID, getPendingAndClean } = require("./commands/askMessage.js");
 		const { askWithMessageContext, SYSTEM_PROMPT } = require("./commands/ask.js");
 		if (interaction.customId === ASK_ABOUT_MESSAGE_MODAL_ID) {
@@ -150,6 +169,8 @@ client.on("interactionCreate", async (interaction) => {
 					flags: Discord.MessageFlags.Ephemeral,
 				});
 			}
+			const limitMessage = checkDailyLimit(interaction.user.id);
+			if (limitMessage) return interaction.reply({ content: limitMessage, flags: Discord.MessageFlags.Ephemeral });
 			client.askCooldowns.set(interaction.user.id, Date.now());
 			await interaction.deferReply();
 			try {
@@ -159,7 +180,10 @@ client.on("interactionCreate", async (interaction) => {
 				});
 				if (!result) return interaction.editReply("Something went wrong or was rate limited...");
 				const { answer, userContent } = result;
-				const replyWithQuestion = `**Question:** ${question}\n\n${sanitizeReplyContent(answer)}`;
+				// Together they must fit in one Discord message, so shorten a long question before the answer
+				const shownQuestion = question.length > 300 ? `${question.slice(0, 299)}…` : question;
+				let replyWithQuestion = `**Question:** ${shownQuestion}\n\n${sanitizeReplyContent(answer)}`;
+				if (replyWithQuestion.length > 2000) replyWithQuestion = `${replyWithQuestion.slice(0, 1997)}...`;
 				const replyMessage = await interaction.editReply({ content: replyWithQuestion, fetchReply: true });
 				const conversation = [
 					{ role: "system", content: SYSTEM_PROMPT },
@@ -199,6 +223,7 @@ client.on("interactionCreate", async (interaction) => {
 });
 
 client.on("clientReady", async () => {
+	startReminders(client).catch((error) => console.error("Error starting reminders:", error));
 	await initializeCommands(client);
 	client.LOOP = false;
 	client.calendar = calendar;
@@ -214,6 +239,7 @@ client.on("clientReady", async () => {
 client.on("messageCreate", async (message) => {
 	if (message.author.bot) return;
 	if (!message.guild) return message.reply("Sorry I don't do direct messages.").catch(() => {});
+
 	// Logic for handling follow-up replies: /ask and /summarize
 	if (message.type == 19) {
 		const refId = message.reference.messageId;
@@ -222,6 +248,9 @@ client.on("messageCreate", async (message) => {
 		const askData = await db.get(`ask.${refId}`);
 		if (askData) {
 			if (client.askFollowUpInProgress.has(refId)) return;
+			if (followUpTooSoon(message.author.id)) return message.react("⏳").catch(() => {});
+			const limitMessage = checkDailyLimit(message.author.id);
+			if (limitMessage) return message.reply(limitMessage).catch(console.error);
 			client.askFollowUpInProgress.add(refId);
 			const typingInterval = setInterval(() => {
 				message.channel.sendTyping();
@@ -230,11 +259,7 @@ client.on("messageCreate", async (message) => {
 				const conversation = [...askData];
 				conversation.push({ role: "user", content: message.content });
 
-				const gptResponse = await client.openai.chat.completions
-					.create({
-						model: client.modelName,
-						messages: conversation,
-					})
+				const gptResponse = await createCompletion(client, { model: client.modelName, messages: conversation })
 					.catch((err) => {
 						console.error("OpenAI API error:", err);
 						return null;
@@ -253,7 +278,7 @@ client.on("messageCreate", async (message) => {
 
 				const botReply = await message.reply({ content: replyContent, fetchReply: true });
 				conversation.push({ role: "assistant", content: replyContent });
-				await db.set(`ask.${botReply.id}`, conversation);
+				await db.set(`ask.${botReply.id}`, trimConversation(conversation));
 			} catch (error) {
 				clearInterval(typingInterval);
 				console.error("Error in ask follow-up:", error);
@@ -267,6 +292,9 @@ client.on("messageCreate", async (message) => {
 		const conversationData = await db.get(refId);
 		if (conversationData) {
 			if (client.summarizeFollowUpInProgress.has(refId)) return;
+			if (followUpTooSoon(message.author.id)) return message.react("⏳").catch(() => {});
+			const limitMessage = checkDailyLimit(message.author.id);
+			if (limitMessage) return message.reply(limitMessage).catch(console.error);
 			client.summarizeFollowUpInProgress.add(refId);
 			const typingInterval = setInterval(() => {
 				message.channel.sendTyping();
@@ -283,11 +311,7 @@ client.on("messageCreate", async (message) => {
 					content: `${user}: ${message.content}`,
 				});
 
-				const gptResponse = await client.openai.chat.completions
-					.create({
-						model: client.modelName,
-						messages: conversation,
-					})
+				const gptResponse = await createCompletion(client, { model: client.modelName, messages: conversation })
 					.catch((err) => {
 						console.error("OpenAI API error:", err);
 						return null;
@@ -300,15 +324,16 @@ client.on("messageCreate", async (message) => {
 					return;
 				}
 
-				const summarizeReplyContent = sanitizeReplyContent(gptResponse.choices[0].message.content.replaceAll("_", " "));
+				const answer = restoreNames(gptResponse.choices[0].message.content, conversation);
+				const summarizeReplyContent = sanitizeReplyContent(answer).slice(0, 2000);
 				let botReply = await message.reply({ content: summarizeReplyContent, fetchReply: true });
 
 				conversation.push({
-					role: "system",
-					content: gptResponse.choices[0].message.content,
+					role: "assistant",
+					content: answer,
 				});
 
-				await db.set(botReply.id, conversation);
+				await db.set(botReply.id, trimConversation(conversation));
 			} catch (error) {
 				clearInterval(typingInterval);
 				console.error("Error in summarize follow-up:", error);
@@ -358,7 +383,10 @@ client.on("messageCreate", async (message) => {
 			} else if (msgCount >= 2) {
 				client.counter.get(message.channel.id).set("lastmsg", message.content);
 				client.counter.get(message.channel.id).set("msgcount", 0);
-				message.channel.send(`**${msgCount + 1}X Streak** for message: "${msgDuped}" broken by <@${message.author.id}>`);
+				message.channel.send({
+					content: `**${msgCount + 1}X Streak** for message: "${msgDuped}" broken by <@${message.author.id}>`,
+					allowedMentions: { users: [message.author.id] },
+				});
 			} else {
 				client.counter.get(message.channel.id).set("lastmsg", message.content);
 				client.counter.get(message.channel.id).set("msgcount", 0);

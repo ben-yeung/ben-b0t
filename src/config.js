@@ -5,7 +5,7 @@ const config = {
 	TOKEN: process.env.TOKEN,
 	CLIENT_ID: process.env.CLIENT_ID,
 	// core optional
-	GUILD_ID: process.env.GUILD_ID || null, // dev guild for instant command registration
+	GUILD_ID: process.env.GUILD_ID || null, // dev guild to clear old duplicate commands from
 	COLOR_SCHEME: parseInt(process.env.COLOR_SCHEME) || 32768,
 	// identity
 	BOT_NAME: process.env.BOT_NAME || "discord-bot",
@@ -25,6 +25,7 @@ const config = {
 	// other api keys
 	OPENROUTER_KEY: process.env.OPENROUTER_KEY || null,
 	WEBSTER_KEY: process.env.WEBSTER_KEY || null,
+	BRAVE_SEARCH_KEY: process.env.BRAVE_SEARCH_KEY || null,
 };
 
 config.calendarEnabled = !!(
