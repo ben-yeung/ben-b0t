@@ -2,6 +2,7 @@ const Discord = require("discord.js");
 const { SlashCommandBuilder } = require("@discordjs/builders");
 const config = require("../config");
 const { ButtonBuilder, ActionRowBuilder } = require("discord.js");
+const { startButtonSession } = require("../utils/buttonSession");
 
 module.exports = {
   data: new SlashCommandBuilder().setName("help").setDescription("Get the list of current commands."),
@@ -40,67 +41,25 @@ module.exports = {
         .setTitle(`Active Commands | Page ${i + 1}`)
         .setDescription(pages[i].join("\n\n"))
         .setFooter({
-          text: "Created with ❤️ by ben.#0673",
+          text: "Created with ❤️",
         });
 
       embeds.push(embed);
     }
 
-    const nextBtn = new ButtonBuilder().setLabel("Next").setCustomId("help_next").setStyle("Primary");
-    const prevBtn = new ButtonBuilder().setLabel("Prev").setCustomId("help_prev").setStyle("Primary");
-    prevBtn.setDisabled(true);
-
-    const row = new ActionRowBuilder().addComponents(prevBtn, nextBtn);
-
-    var currInd = 0;
-    const author = interaction.user;
-    await interaction.reply({ embeds: [embeds[0]], components: [row], flags: Discord.MessageFlags.Ephemeral });
-
-    if (currInd >= embeds.length) return;
-
-    const filter = (btn) => {
-      return author.id === btn.user.id;
+    let page = 0;
+    const buildPage = () => {
+      const prevBtn = new ButtonBuilder().setLabel("Prev").setCustomId("help_prev").setStyle("Primary").setDisabled(page === 0);
+      const nextBtn = new ButtonBuilder().setLabel("Next").setCustomId("help_next").setStyle("Primary").setDisabled(page === embeds.length - 1);
+      return { embeds: [embeds[page]], components: [new ActionRowBuilder().addComponents(prevBtn, nextBtn)] };
     };
 
-    const collector = interaction.channel.createMessageComponentCollector({
-      filter,
-      time: 90000,
-    });
-
-    collector.on("collect", async (btn) => {
-      //console.log(btn.customId)
-      const id = btn.customId;
-      if (id === "help_next") {
-        prevBtn.setDisabled(false);
-        currInd++;
-        let embed = embeds[currInd];
-
-        if (currInd + 1 == embeds.length) {
-          nextBtn.setDisabled(true);
-        } else {
-          nextBtn.setDisabled(false);
-        }
-        const row = new ActionRowBuilder().addComponents(prevBtn, nextBtn);
-        await interaction.editReply({
-          components: [row],
-          embeds: [embed],
-        });
-      } else if (id === "help_prev") {
-        nextBtn.setDisabled(false);
-        currInd--;
-        let embed = embeds[currInd];
-
-        if (currInd === 0) {
-          prevBtn.setDisabled(true);
-        }
-        const row = new ActionRowBuilder().addComponents(prevBtn, nextBtn);
-        await interaction.editReply({
-          components: [row],
-          embeds: [embed],
-        });
-      }
-
-      btn.deferUpdate();
+    await interaction.reply({ ...buildPage(), flags: Discord.MessageFlags.Ephemeral });
+    const message = await interaction.fetchReply();
+    startButtonSession(interaction, message, (btn) => {
+      page += btn.customId === "help_next" ? 1 : -1;
+      page = Math.min(Math.max(page, 0), embeds.length - 1);
+      return btn.update(buildPage());
     });
   },
 };

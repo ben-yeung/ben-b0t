@@ -6,7 +6,7 @@ module.exports = {
 	data: new SlashCommandBuilder()
 		.setName("8ball")
 		.setDescription("The Magic 8Ball will answer your question.")
-		.addStringOption((option) => option.setName("question").setDescription("What do you ask of the Magic 8Ball?").setRequired(true)),
+		.addStringOption((option) => option.setName("question").setDescription("What do you ask of the Magic 8Ball?").setRequired(true).setMaxLength(1024)),
 	options: "[question]",
 	async execute(interaction, args, client) {
 		let replies = ["Maybe", "Yes", "No", "Ask again later", "Definitely Yes", "I'm leaning towards no", "I think so", "Very doubtful", "Yessir", "Negative"];

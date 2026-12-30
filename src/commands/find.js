@@ -1,223 +1,80 @@
-const Discord = require("discord.js");
-const { SlashCommandBuilder } = require("@discordjs/builders");
-const { ButtonBuilder, ActionRowBuilder } = require("discord.js");
+const { SlashCommandBuilder, EmbedBuilder, ButtonBuilder, ButtonStyle, ActionRowBuilder, MessageFlags } = require("discord.js");
 const config = require("../config");
-const colors = require("../colors.json");
-const axios = require("axios");
-const { QuickDB } = require("quick.db");
-const db = new QuickDB();
-const ms = require("ms");
+const { searchImages } = require("../utils/imageSearch");
+const { startButtonSession } = require("../utils/buttonSession");
 
-const DDG_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+const COOLDOWN_MS = 10000;
+const cooldowns = new Map(); // user id -> time of their last search
 
-function ddgCookies(res) {
-	const sc = res.headers["set-cookie"];
-	return sc ? sc.map((c) => c.split(";")[0]).join("; ") : "";
-}
+const INTROS = ["Searching the web for", "Scouring the web for", "Researching scholarly articles for", "Surfing the web for", "Checking a picture book for", "Feeling lucky? Looking for", "Hey Alexa, what is a", "Hey Siri, what is a", "Asking a professor for"];
 
-// DuckDuckGo image search is unofficial and key-less: fetch a per-query "vqd"
-// token from the HTML page, then call the i.js endpoint with that token.
-// Returns an array of { url, source }. Relies on an undocumented endpoint, so
-// it may need updating if DuckDuckGo changes it.
-async function ddgImageSearch(query) {
-	const tokenRes = await axios.get("https://duckduckgo.com/", {
-		params: { q: query, ia: "images", iax: "images" },
-		headers: { "User-Agent": DDG_UA, "Accept-Language": "en-US,en;q=0.9" },
-	});
-	const match = tokenRes.data.match(/vqd=["']([^"']+)["']/) || tokenRes.data.match(/vqd=([0-9-]+)/);
-	if (!match) throw new Error("Could not extract DuckDuckGo vqd token");
+function buildPage({ query, provider, images, index }) {
+	const image = images[index];
+	const embed = new EmbedBuilder()
+		.setTitle(`Results for '${query}'`)
+		.setColor(config.COLOR_SCHEME)
+		.setImage(image.url)
+		.setFooter({ text: `${index + 1} of ${images.length} | ${provider}` })
+		.setTimestamp();
 
-	const res = await axios.get("https://duckduckgo.com/i.js", {
-		params: { l: "us-en", o: "json", q: query, vqd: match[1], f: ",,,", p: "1" }, // p=1 enables SafeSearch; use "-1" to disable
-		headers: {
-			"User-Agent": DDG_UA,
-			Accept: "application/json, text/javascript, */*; q=0.01",
-			"Accept-Language": "en-US,en;q=0.9",
-			Referer: "https://duckduckgo.com/",
-			"X-Requested-With": "XMLHttpRequest",
-			"sec-fetch-dest": "empty",
-			"sec-fetch-mode": "cors",
-			"sec-fetch-site": "same-origin",
-			...(ddgCookies(tokenRes) ? { Cookie: ddgCookies(tokenRes) } : {}),
-		},
-	});
-	return (res.data.results || []).filter((r) => r.image).map((r) => ({ url: r.image, source: r.url || r.image }));
-}
+	const row = new ActionRowBuilder().addComponents(
+		new ButtonBuilder().setLabel("Prev").setCustomId("find_prev").setStyle(ButtonStyle.Primary).setDisabled(index === 0),
+		new ButtonBuilder().setLabel("Next").setCustomId("find_next").setStyle(ButtonStyle.Primary).setDisabled(index === images.length - 1),
+		new ButtonBuilder().setLabel("Source").setURL(image.source).setStyle(ButtonStyle.Link),
+		new ButtonBuilder().setLabel("Close").setCustomId("find_close").setStyle(ButtonStyle.Danger),
+	);
 
-async function pruneQueries(author) {
-	let queries = await db.get(`${author.id}.findquery`);
-	if (!queries) return;
-
-	for (const [key, val] of Object.entries(queries)) {
-		if (Date.now() - val[2] >= 120000) {
-			delete queries[key];
-			console.log("PRUNED A QUERY");
-		}
-	}
-	await db.set(`${author.id}.findquery`, queries);
+	return { content: "", embeds: [embed], components: [row] };
 }
 
 module.exports = {
 	data: new SlashCommandBuilder()
 		.setName("find")
-		.setDescription("Search the web for images via DuckDuckGo.")
-		.addStringOption((option) => option.setName("query").setDescription("What would you like to see today?").setRequired(true)),
+		.setDescription("Search the web for images.")
+		.addStringOption((option) => option.setName("query").setDescription("What would you like to see today?").setRequired(true).setMaxLength(200)),
 	options: "[query]",
 	async execute(interaction, args, client) {
 		const author = interaction.user;
-
-		const findStarted = await db.get(`${author.id}.findstarted`);
-		if (findStarted && Date.now() - findStarted <= 10000) {
+		const remaining = COOLDOWN_MS - (Date.now() - (cooldowns.get(author.id) ?? 0));
+		if (remaining > 0) {
 			return interaction.reply({
-				content: `Please close your most recent find command or wait ${ms(10000 - (Date.now() - findStarted))} before starting another query!`,
-				flags: Discord.MessageFlags.Ephemeral,
+				content: `Please close your most recent find command or wait ${Math.ceil(remaining / 1000)}s before starting another query!`,
+				flags: MessageFlags.Ephemeral,
 			});
-		} else {
-			await db.set(`${author.id}.findstarted`, Date.now());
-			await pruneQueries(author);
 		}
+		cooldowns.set(author.id, Date.now());
 
-		let search = interaction.options.getString("query");
+		const query = interaction.options.getString("query");
+		const intro = INTROS[Math.floor(Math.random() * INTROS.length)];
+		await interaction.reply({ content: `${intro} \`${query}\` ${config.LOADING_EMOJI}`, allowedMentions: { parse: [] } });
 
-		const intros = ["Searching the web for", "Scouring the web for", "Researching scholarly articles for", "Surfing the web for", "Checking a picture book for", "Feeling lucky? Looking for", "Hey Alexa, what is a", "Hey Siri, what is a", "Asking a professor for"];
-		let choice = intros[Math.floor(Math.random() * intros.length)];
-		await interaction.reply({ content: `${choice} \`${search}\` ${config.LOADING_EMOJI}` });
-
-		// Fetch images via DuckDuckGo (unofficial, key-less image search)
-		let img_res = [];
+		let results;
 		try {
-			img_res = await ddgImageSearch(search);
+			results = await searchImages(query);
 		} catch (error) {
-			console.error("Find (DuckDuckGo) error:", error.response ? error.response.status : error.message);
-			await db.delete(`${author.id}.findstarted`);
-			return interaction.editReply({ content: "Something went wrong while fetching images." });
+			console.error("Find image search error:", error.message);
+			cooldowns.delete(author.id);
+			return interaction.editReply({ content: "Something went wrong while fetching images. Try again in a bit." });
 		}
 
-		console.log(`Found ${img_res.length} results for /find query.`);
-		// console.log("\n----------------------------------------")
-		if (!img_res.length) {
-			await db.delete(`${author.id}.findstarted`);
+		if (!results.images.length) {
+			cooldowns.delete(author.id);
 			return interaction.editReply({ content: "No images found with these keywords. It might be NSFW 😳" });
 		}
 
-		let currInd = 0;
-		let chosenOne = img_res[currInd].url;
-		let chosenOneSRC = img_res[currInd].source;
+		const page = { query, ...results, index: 0 };
+		const message = await interaction.editReply(buildPage(page));
 
-		let embed = new Discord.EmbedBuilder()
-			.setTitle(`Results for '${search}' | Page ${currInd + 1}`)
-			.setDescription(`Asker: <@${author.id}> \n`)
-			.setColor(config.COLOR_SCHEME)
-			.setImage(chosenOne)
-			.setTimestamp();
-
-		const nextBtn = new ButtonBuilder().setLabel("Next").setCustomId("find_next").setStyle("Primary");
-
-		const prevBtn = new ButtonBuilder().setLabel("Prev").setCustomId("find_prev").setStyle("Primary");
-
-		const closeBtn = new ButtonBuilder().setLabel("Close").setCustomId("find_close").setStyle("Danger");
-
-		const sourceBtn = new ButtonBuilder().setLabel("Source").setURL(chosenOneSRC).setStyle("Link");
-
-		prevBtn.setDisabled(true);
-		const row = img_res.length > 1 ? new ActionRowBuilder().addComponents(prevBtn, nextBtn, sourceBtn, closeBtn) : new ActionRowBuilder().addComponents(sourceBtn, closeBtn);
-
-		await interaction.editReply({ content: " ­", embeds: [embed], components: [row] });
-		const message = await interaction.fetchReply();
-
-		if (img_res.length == 1) return;
-
-		let currQueries = (await db.get(`${author.id}.findquery`)) ?? {};
-		currQueries[message.id] = [img_res, currInd, Date.now()];
-		await db.set(`${author.id}.findquery`, currQueries);
-
-		//   console.log(db.get(`${author.id}.findquery`));
-
-		const filter = (btn) => {
-			return btn.user.id === interaction.user.id && btn.message.id == message.id;
+		const onClick = async (btn) => {
+			const step = btn.customId === "find_next" ? 1 : -1;
+			page.index = Math.min(Math.max(page.index + step, 0), page.images.length - 1);
+			await btn.update(buildPage(page));
 		};
+		// Keep the source link once the paging buttons stop working
+		const sourceOnly = () => ({ components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setLabel("Source").setURL(page.images[page.index].source).setStyle(ButtonStyle.Link))] });
 
-		const collector = interaction.channel.createMessageComponentCollector({
-			filter,
-			time: 120000,
-		});
-
-		collector.on("collect", async (btn) => {
-			try {
-				const id = btn.customId;
-
-				let queries = await db.get(`${author.id}.findquery`);
-				const stored = queries?.[btn.message.id];
-				if (!stored) {
-					await btn.reply({ content: "Session expired or not found. Try using /find again.", flags: Discord.MessageFlags.Ephemeral }).catch(() => {});
-					return;
-				}
-				let img_res = stored[0];
-				var currInd = stored[1];
-
-				if (id === "find_next") {
-					prevBtn.setDisabled(false);
-					currInd++;
-					queries[btn.message.id][1] = currInd;
-					await db.set(`${author.id}.findquery`, queries);
-					let chosenOne = img_res[currInd].url;
-					let chosenOneSRC = img_res[currInd].source;
-					let embed = new Discord.EmbedBuilder()
-						.setTitle(`Results for '${search}' | Page ${currInd + 1}`)
-						.setDescription(`Asker: <@${author.id}> \n`)
-						.setColor(config.COLOR_SCHEME)
-						.setImage(chosenOne)
-						.setTimestamp();
-
-					if (currInd >= img_res.length - 1) {
-						nextBtn.setDisabled(true);
-					} else {
-						nextBtn.setDisabled(false);
-					}
-
-					sourceBtn.setURL(chosenOneSRC);
-					const row = new ActionRowBuilder().addComponents(prevBtn, nextBtn, sourceBtn, closeBtn);
-					await interaction.editReply({
-						components: [row],
-						embeds: [embed],
-					});
-				} else if (id === "find_prev") {
-					nextBtn.setDisabled(false);
-					currInd--;
-					queries[btn.message.id][1] = currInd;
-					await db.set(`${author.id}.findquery`, queries);
-					let chosenOne = img_res[currInd].url;
-					let chosenOneSRC = img_res[currInd].source;
-					let embed = new Discord.EmbedBuilder()
-						.setTitle(`Results for '${search}' | Page ${currInd + 1}`)
-						.setDescription(`Asker: <@${author.id}> \n`)
-						.setColor(config.COLOR_SCHEME)
-						.setImage(chosenOne)
-						.setTimestamp();
-
-					if (currInd === 0) {
-						prevBtn.setDisabled(true);
-					}
-
-					sourceBtn.setURL(chosenOneSRC);
-					const row = new ActionRowBuilder().addComponents(prevBtn, nextBtn, sourceBtn, closeBtn);
-					await interaction.editReply({
-						components: [row],
-						embeds: [embed],
-					});
-				} else if (id === "find_close") {
-					await interaction.deleteReply();
-					await db.delete(`${author.id}.findstarted`);
-					delete queries[btn.message.id];
-					await db.set(`${author.id}.findquery`, queries);
-					return;
-				}
-
-				btn.deferUpdate();
-			} catch (err) {
-				console.error("Find button handler error:", err);
-				await btn.reply({ content: "Something went wrong. Try /find again.", flags: Discord.MessageFlags.Ephemeral }).catch(() => {});
-			}
+		startButtonSession(interaction, message, onClick, sourceOnly).on("end", (_, reason) => {
+			if (reason === "closed") cooldowns.delete(author.id);
 		});
 	},
 };

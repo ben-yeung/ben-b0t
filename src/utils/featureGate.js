@@ -7,9 +7,10 @@ const { MessageFlags, PermissionFlagsBits } = require("discord.js");
 function notConfigured(interaction, { command, description, envVar }) {
 	const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator) ?? false;
 
+	const name = command.includes(" ") ? command : `/${command}`; // right-click commands have no slash
 	const content = isAdmin
-		? `**/${command}** — ${description}\n\n⚠️ This command isn't set up yet. Add \`${envVar}\` to your \`.env\` to enable it (see \`.env.example\`).`
-		: `**/${command}** — ${description}\n\n⚠️ This command isn't available yet. Ask a server admin to enable it.`;
+		? `**${name}** — ${description}\n\n⚠️ This command isn't set up yet. Add \`${envVar}\` to your \`.env\` to enable it (see \`.env.example\`).`
+		: `**${name}** — ${description}\n\n⚠️ This command isn't available yet. Ask a server admin to enable it.`;
 
 	return interaction.reply({
 		content,

@@ -7,39 +7,18 @@ module.exports = {
     .setName("decide")
     .setDescription("Let ben b0t decide for you!")
     .addStringOption((option) =>
-      option.setName("choices").setDescription("format: [choice] or [choice] or ... [choice]").setRequired(true)
+      option.setName("choices").setDescription("Separate choices with 'or' or commas, e.g. pizza, tacos or sushi").setRequired(true)
     ),
   options: "[choices]",
   async execute(interaction, args, client) {
-    let options = interaction.options.getString("choices");
-    options = options.split(" ");
+    const choices = interaction.options
+      .getString("choices")
+      .split(/,|(?:^|\s+)or(?=\s|$)/i)
+      .map((choice) => choice.trim())
+      .filter(Boolean);
 
-    if (options.indexOf("or") > -1) {
-      let orCount = 0;
-      var i;
-      for (i = 0; i < options.length; i++) {
-        if (options[i].localeCompare("or") == 0) {
-          orCount++;
-        }
-      }
-      let choices = new Array(orCount + 1);
-      let ind = 0;
-      var c;
-      let game = "";
-      for (c = 0; c < options.length; c++) {
-        if (options[c].localeCompare("or") != 0) {
-          game += options[c] + " ";
-          if (c == options.length - 1) {
-            choices[ind] = game;
-            break;
-          }
-        } else {
-          choices[ind] = game;
-          ind++;
-          game = "";
-        }
-      }
-      let choice = choices[Math.floor(Math.random() * choices.length)];
+    if (choices.length > 1) {
+      const choice = choices[Math.floor(Math.random() * choices.length)];
 
       let phrases = [
         "I asked my mom and she said you should",
@@ -55,10 +34,10 @@ module.exports = {
         "If I were you I would",
       ];
       let phraseChoice = phrases[Math.floor(Math.random() * phrases.length)];
-      return interaction.reply(`${phraseChoice} **${choice}**`);
+      return interaction.reply({ content: `${phraseChoice} **${choice}**`, allowedMentions: { parse: [] } });
     } else {
       return interaction.reply({
-        content: "You must enter at least two choices separated by 'or' EX: /decide do homework or play basketball",
+        content: "You must enter at least two choices separated by 'or' or commas EX: /decide do homework or play basketball",
         flags: Discord.MessageFlags.Ephemeral,
       });
     }

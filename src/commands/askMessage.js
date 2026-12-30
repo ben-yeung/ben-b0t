@@ -1,4 +1,6 @@
 const { ContextMenuCommandBuilder, ApplicationCommandType, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require("discord.js");
+const config = require("../config");
+const { notConfigured } = require("../utils/featureGate");
 const { getImageUrlFromMessage } = require("../utils/getImageUrl");
 
 const ASK_ABOUT_MESSAGE_MODAL_ID = "ask-about-message";
@@ -7,6 +9,13 @@ const PENDING_EXPIRY_MS = 5 * 60 * 1000;
 module.exports = {
 	data: new ContextMenuCommandBuilder().setName("Ask about this message").setType(ApplicationCommandType.Message),
 	async execute(interaction, args, client) {
+		if (!config.OPENROUTER_KEY) {
+			return notConfigured(interaction, {
+				command: "Ask about this message",
+				description: "Ask the bot an AI-powered question about a message.",
+				envVar: "OPENROUTER_KEY",
+			});
+		}
 		const message = interaction.targetMessage;
 		const messageText = (message.content && message.content.trim()) || undefined;
 		const imageUrl = getImageUrlFromMessage(message);

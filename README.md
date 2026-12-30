@@ -1,7 +1,7 @@
 # ben-b0t
 
 [![Discord.js](https://img.shields.io/badge/discord.js-v14-blue?style=for-the-badge&logo=discord)](https://www.npmjs.com/package/discord.js)
-[![Node.js](https://img.shields.io/badge/Node.js-v20-brightgreen?style=for-the-badge&logo=node.js)](https://nodejs.org/en/)
+[![Node.js](https://img.shields.io/badge/Node.js-v22+-brightgreen?style=for-the-badge&logo=node.js)](https://nodejs.org/en/)
 
 ## Discord Bot written in JavaScript using discord.js v14
 
@@ -20,7 +20,7 @@ Overall a very interactive project that allowed me to learn more about Data Stru
 ## ⚙️ Setup
 
 1. `git clone <your-repo-url> && cd <repo>`
-2. `npm install`
+2. `npm install` (needs Node 22 or newer; `.nvmrc` picks Node 24 if you use [fnm](https://github.com/Schniz/fnm) or nvm)
 3. `cp .env.example .env`
 4. Fill in the required variables in `.env` (see table below).
 5. `npm start`
@@ -31,9 +31,10 @@ Overall a very interactive project that allowed me to learn more about Data Stru
 | ------------------------------------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------- |
 | `TOKEN`                                                                                                             | ✅       | Discord bot login                                               |
 | `CLIENT_ID`                                                                                                         | ✅       | Slash command registration                                      |
-| `GUILD_ID`                                                                                                          | —        | Instant command registration to a dev guild                     |
+| `GUILD_ID`                                                                                                          | —        | Removes old duplicate commands from that server                 |
 | `OPENROUTER_KEY`                                                                                                    | —        | `/ask`, `/summarize`                                            |
 | `WEBSTER_KEY`                                                                                                       | —        | `/define`                                                       |
+| `BRAVE_SEARCH_KEY`                                                                                                  | —        | Whole-web `/find` results (falls back to Openverse)             |
 | `ANNOUNCEMENT_CHANNEL_ID` + `CALENDAR_ID` + `G_CALENDAR_CLIENT_ID` + `G_CALENDAR_CLIENT_SECRET` + `G_REFRESH_TOKEN` | —        | Daily Google Calendar event announcements (all five required)   |
 | `EXCLUDED_ROLES`                                                                                                    | —        | Hide role-divider roles in `/userinfo` (comma-separated IDs)    |
 | `BOT_NAME`                                                                                                          | —        | Name the bot uses in `/ask`                                     |
@@ -45,16 +46,19 @@ Features with unset variables are skipped gracefully; the bot runs with only `TO
 
 ## 👾 Slash commands across moderation, information, and fun
 
-- 🚨 **Moderation**: `clear`, `modclear` (admin commands are role/permission gated)
-- 🔎 **Information**: `define`, `syn`, `find` (DuckDuckGo image search), `weather`, `userinfo`, `avatar`
+- 🚨 **Moderation**: `clear`, `modclear` (admin commands are permission gated and hidden from everyone else)
+- 🔎 **Information**: `define`, `syn`, `find` (image search via Brave Search or Openverse), `weather`, `wiki`, `convert` (currency, crypto and units), `calc`, `userinfo`, `avatar`
+- ⏰ **Reminders**: `remind` pings you in the same channel at a time like `2h`, `tomorrow` or `friday at 5pm` (Pacific time, set in `src/utils/timeZone.js`), right-click a message and pick "Remind me about this" to be reminded of it, `reminders` lists yours with buttons to delete them; reminders are saved to disk and survive restarts
+- 🎮 **Gaming**: `freegames` (free-to-keep PC games on Epic, Steam and GOG), `deals` (cheapest current price across PC stores)
 - 🤖 **AI**: `ask`, `summarize` (powered by OpenRouter)
-- 🎊 **Fun**: `8ball`, `decide`, `say`
+- 🎊 **Fun**: `8ball`, `decide`, `roll`, `say`
 - 📅 **Calendar**: `checkevents` plus scheduled daily event announcements via Google Calendar API
 
 ## ✨ AI Integration (OpenRouter)
 
 - `/ask` and `/summarize` talk to [OpenRouter](https://openrouter.ai) through the `openai` SDK, so you can point them at any supported model by setting `OPENROUTER_KEY`.
-- `/summarize` reviews and summarizes recent messages in a channel, and supports follow-up questions by replying to the bot's message — it tracks the conversation to clarify and answer follow-ups.
+- `/summarize` reviews and summarizes recent messages in a channel (choose how many messages or hours), and supports follow-up questions by replying to the bot's message — it tracks the conversation to clarify and answer follow-ups.
+- Generous daily limits, a short reply cooldown and conversation size caps guard against runaway costs; adjust `LIMITS` in `src/utils/ai.js`. Saved conversations are deleted after 30 days.
 - Vision is supported: `/ask` can reason about an attached image or quoted message.
 - Message logging is done via quick.db, meaning it is all stored locally and is never uploaded anywhere.
   - For a more persistent solution consider a hosted database.
@@ -85,10 +89,7 @@ Features with unset variables are skipped gracefully; the bot runs with only `TO
 - [openai](https://www.npmjs.com/package/openai) — AI client, pointed at OpenRouter
 - [googleapis](https://www.npmjs.com/package/googleapis) — Google Calendar integration
 - [quick.db](https://www.npmjs.com/package/quick.db) / [better-sqlite3](https://www.npmjs.com/package/better-sqlite3) — local storage
-- [axios](https://www.npmjs.com/package/axios) + [node-superfetch](https://www.npmjs.com/package/node-superfetch) — HTTP requests
-- [weather-js](https://www.npmjs.com/package/weather-js) — `/weather`
-- [thesaurus](https://www.npmjs.com/package/thesaurus) — `/syn`
-- [mathjs](https://www.npmjs.com/package/mathjs) — `/math`
+- [mathjs](https://www.npmjs.com/package/mathjs) — `/calc` and `/convert` units
 - [cron](https://www.npmjs.com/package/cron) — scheduled calendar announcements
 - [dotenv](https://www.npmjs.com/package/dotenv) — environment configuration
 - [ms](https://www.npmjs.com/package/ms) — human-readable durations

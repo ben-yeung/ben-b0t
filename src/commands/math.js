@@ -1,7 +1,7 @@
 const Discord = require("discord.js");
 const { SlashCommandBuilder } = require("@discordjs/builders");
 const colors = require("../colors.json");
-const math = require("mathjs");
+const { calculate, TIMEOUT_MS } = require("../utils/calculate");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -10,10 +10,10 @@ module.exports = {
     .addStringOption((option) => option.setName("expression").setDescription("ie '1 + 1'").setRequired(true)),
   options: "[expression]",
   async execute(interaction, args, client) {
-    let resp;
+    const expr = interaction.options.getString("expression");
+    await interaction.deferReply(); // shows "thinking..." and gives us 15 minutes to edit in the answer instead of 3 seconds
     try {
-      let expr = interaction.options.getString("expression");
-      resp = math.evaluate(expr);
+      const resp = await calculate(expr);
 
       const embed = new Discord.EmbedBuilder()
         .setColor(colors.blue_light)
@@ -23,11 +23,10 @@ module.exports = {
           { name: "**Output**", value: `\`\`\`\n${resp}\`\`\`` },
         ]);
 
-      interaction.reply({
-        embeds: [embed],
-      });
+      return await interaction.editReply({ embeds: [embed] });
     } catch (e) {
-      return interaction.reply({ content: "Sorry I couldn't compute that. It may not be a valid calculation.", flags: Discord.MessageFlags.Ephemeral });
+      if (e.timedOut) return interaction.editReply(`That took longer than ${TIMEOUT_MS / 1000} seconds, so I stopped it. Try something smaller, or check for a function that never ends.`);
+      return interaction.editReply("Sorry I couldn't compute that. It may not be a valid calculation, or it was too big.");
     }
   },
 };

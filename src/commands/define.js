@@ -1,57 +1,59 @@
-const Discord = require("discord.js");
-const { SlashCommandBuilder } = require("@discordjs/builders");
+const { SlashCommandBuilder, EmbedBuilder } = require("discord.js");
 const config = require("../config");
 const { notConfigured } = require("../utils/featureGate");
+const { getJson } = require("../utils/getJson");
 const colors = require("../colors.json");
-const superrequest = require("node-superfetch");
-const { stripIndents } = require("common-tags");
+
+const API = "https://www.dictionaryapi.com/api/v3/references/collegiate/json/";
+const MAX_ENTRIES = 5;
+const MAX_SUGGESTIONS = 5;
+
+const headword = (entry) => entry.hwi.hw.replaceAll("*", ""); // asterisks mark syllables
+
+// The first match and any others spelled the same, such as "bank" the noun and "bank" the verb
+function pickEntries(results) {
+	const entries = results.filter((entry) => entry.fl && entry.shortdef?.length);
+	const same = entries.filter((entry) => headword(entry).toLowerCase() === headword(entries[0]).toLowerCase());
+	return same.slice(0, MAX_ENTRIES);
+}
 
 module.exports = {
-  data: new SlashCommandBuilder()
-    .setName("define")
-    .setDescription("Defines a given word from the Webster Dictionary")
-    .addStringOption((option) => option.setName("word").setDescription("pick a word any word").setRequired(true)),
-  options: "[word]",
-  async execute(interaction, args, client) {
-    if (!config.WEBSTER_KEY) {
-      return notConfigured(interaction, {
-        command: "define",
-        description: "Define a word using the Merriam-Webster dictionary.",
-        envVar: "WEBSTER_KEY",
-      });
-    }
-    const WEBSTER_KEY = config.WEBSTER_KEY;
-    try {
-      const word = interaction.options.getString("word");
-      if (!word.length) {
-        return interaction.reply({ content: "Command format: /define [word]", flags: Discord.MessageFlags.Ephemeral });
-      }
+	data: new SlashCommandBuilder()
+		.setName("define")
+		.setDescription("Defines a word or phrase from the Webster Dictionary")
+		.addStringOption((option) => option.setName("word").setDescription("A word or phrase, e.g. ice cream").setRequired(true).setMaxLength(100)),
+	options: "[word]",
+	async execute(interaction, args, client) {
+		if (!config.WEBSTER_KEY) {
+			return notConfigured(interaction, {
+				command: "define",
+				description: "Define a word using the Merriam-Webster dictionary.",
+				envVar: "WEBSTER_KEY",
+			});
+		}
+		const word = interaction.options.getString("word").trim();
+		await interaction.deferReply();
 
-      if (word.split(" ").length > 1) {
-        return interaction.reply({ content: "Only one word at a time. Format: /define [word]", flags: Discord.MessageFlags.Ephemeral });
-      }
+		let results;
+		try {
+			results = await getJson(API + encodeURIComponent(word), { key: config.WEBSTER_KEY });
+		} catch (error) {
+			console.error("Define error:", error.message);
+			return interaction.editReply("Something went wrong while looking that up. Try again in a bit.");
+		}
 
-      const { body } = await superrequest.get(`https://www.dictionaryapi.com/api/v3/references/collegiate/json/${word}`).query({
-        key: WEBSTER_KEY,
-      });
+		// With no match the API returns a list of similar words instead of entries
+		if (typeof results[0] === "string") {
+			const suggestions = results.slice(0, MAX_SUGGESTIONS).map((suggestion) => `**${suggestion}**`);
+			return interaction.editReply(`Could not find any results. Did you mean ${suggestions.join(", ")}?`);
+		}
+		const entries = pickEntries(results);
+		if (!entries.length) return interaction.editReply("Could not find any results. Try using other forms of the word.");
 
-      if (!body.length) return interaction.reply("Could not find any results.");
-      const data = body[0];
-
-      if (typeof data === "string") return interaction.reply(`Could not find any results. Did you mean **${data}**?`);
-      if (data.fl === undefined) return interaction.reply(`Could not find any results. Try using other forms of the word.`);
-
-      const embed = new Discord.EmbedBuilder()
-        .setTitle(`**${data.meta.stems[0]}** (${data.fl})`)
-        .setDescription(stripIndents`${data.shortdef.map((definition, i) => `\n(${i + 1}) ${definition}`).join("\n")}`)
-        .setColor(colors.gold);
-
-      return interaction.reply({
-        embeds: [embed],
-      });
-    } catch (err) {
-      console.log(err);
-      return interaction.reply({ content: "An error occurred while trying to define.", flags: Discord.MessageFlags.Ephemeral });
-    }
-  },
+		const embed = new EmbedBuilder()
+			.setTitle(headword(entries[0]))
+			.setColor(colors.gold)
+			.addFields(entries.map(({ fl, shortdef }) => ({ name: fl, value: shortdef.map((definition, i) => `(${i + 1}) ${definition}`).join("\n").slice(0, 1024) })));
+		return interaction.editReply({ embeds: [embed] });
+	},
 };
