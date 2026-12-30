@@ -23,7 +23,10 @@ Overall a very interactive project that allowed me to learn more about Data Stru
 2. `npm install` (needs Node 22 or newer; `.nvmrc` picks Node 24 if you use [fnm](https://github.com/Schniz/fnm) or nvm)
 3. `cp .env.example .env`
 4. Fill in the required variables in `.env` (see table below).
-5. `npm start`
+5. In the [Discord Developer Portal](https://discord.com/developers/applications), open your app's **Bot** page and turn on **Message Content Intent**. The bot can't log in without it.
+6. `npm start`
+
+When updating an existing copy, back up `json.sqlite` (reminders and AI conversations) and run `npm install` again.
 
 ### Environment variables
 
@@ -32,7 +35,7 @@ Overall a very interactive project that allowed me to learn more about Data Stru
 | `TOKEN`                                                                                                             | ✅       | Discord bot login                                               |
 | `CLIENT_ID`                                                                                                         | ✅       | Slash command registration                                      |
 | `GUILD_ID`                                                                                                          | —        | Removes old duplicate commands from that server                 |
-| `OPENROUTER_KEY`                                                                                                    | —        | `/ask`, `/summarize`                                            |
+| `OPENROUTER_KEY`                                                                                                    | —        | `/ask`, `/summarize`, "Ask about this message"                  |
 | `WEBSTER_KEY`                                                                                                       | —        | `/define`                                                       |
 | `BRAVE_SEARCH_KEY`                                                                                                  | —        | Whole-web `/find` results (falls back to Openverse)             |
 | `ANNOUNCEMENT_CHANNEL_ID` + `CALENDAR_ID` + `G_CALENDAR_CLIENT_ID` + `G_CALENDAR_CLIENT_SECRET` + `G_REFRESH_TOKEN` | —        | Daily Google Calendar event announcements (all five required)   |
@@ -46,28 +49,35 @@ Features with unset variables are skipped gracefully; the bot runs with only `TO
 
 ## 👾 Slash commands across moderation, information, and fun
 
-- 🚨 **Moderation**: `clear`, `modclear` (admin commands are permission gated and hidden from everyone else)
-- 🔎 **Information**: `define`, `syn`, `find` (image search via Brave Search or Openverse), `weather`, `wiki`, `convert` (currency, crypto and units), `calc`, `userinfo`, `avatar`
-- ⏰ **Reminders**: `remind` pings you in the same channel at a time like `2h`, `tomorrow` or `friday at 5pm` (Pacific time, set in `src/utils/timeZone.js`), right-click a message and pick "Remind me about this" to be reminded of it, `reminders` lists yours with buttons to delete them; reminders are saved to disk and survive restarts
+- 🚨 **Moderation**: `clear` (your own messages), `modclear` (anyone's, or one person's), `say`. `modclear`, `say` and `checkevents` are hidden from people without permission to use them.
+- 🔎 **Information**: `define`, `syn`, `find` (image search via Brave Search or Openverse), `weather`, `wiki`, `convert` (currency, crypto, units and fuel economy), `calc`, `userinfo`, `avatar`
+- ⏰ **Reminders**: `remind` pings you in the same channel at a time like `2h`, `tomorrow` or `friday at 5pm`. `reminders` lists yours with buttons to delete them. They're saved to disk and survive restarts.
 - 🎮 **Gaming**: `freegames` (free-to-keep PC games on Epic, Steam and GOG), `deals` (cheapest current price across PC stores)
 - 🤖 **AI**: `ask`, `summarize` (powered by OpenRouter)
-- 🎊 **Fun**: `8ball`, `decide`, `roll`, `say`
+- 🎊 **Fun**: `8ball`, `decide`, `roll` (dice like `2d6+3`, or `coin`)
 - 📅 **Calendar**: `checkevents` plus scheduled daily event announcements via Google Calendar API
+- ❔ **Help**: `help` lists the commands
+
+Right-click a message and open **Apps** for two more: **Ask about this message** and **Remind me about this**.
+
+The bot also joins in on "F" and "gg", and announces when a streak of repeated messages is broken.
+
+Reminder times and calendar events use Pacific time. Change it in `src/utils/timeZone.js`.
 
 ## ✨ AI Integration (OpenRouter)
 
-- `/ask` and `/summarize` talk to [OpenRouter](https://openrouter.ai) through the `openai` SDK, so you can point them at any supported model by setting `OPENROUTER_KEY`.
-- `/summarize` reviews and summarizes recent messages in a channel (choose how many messages or hours), and supports follow-up questions by replying to the bot's message — it tracks the conversation to clarify and answer follow-ups.
+- `/ask` and `/summarize` talk to [OpenRouter](https://openrouter.ai) through the `openai` SDK, which needs an `OPENROUTER_KEY`. To use other models, change `client.modelName` and `client.visionModelName` in `src/index.js`.
+- `/summarize` reviews and summarizes recent messages in a channel (up to 300 messages or 7 days), and supports follow-up questions by replying to the bot's message — it tracks the conversation to clarify and answer follow-ups.
 - Generous daily limits, a short reply cooldown and conversation size caps guard against runaway costs; adjust `LIMITS` in `src/utils/ai.js`. Saved conversations are deleted after 30 days.
-- Vision is supported: `/ask` can reason about an attached image or quoted message.
-- Message logging is done via quick.db, meaning it is all stored locally and is never uploaded anywhere.
+- Vision is supported: `/ask` can look at an attached or linked image, and "Ask about this message" at one in a message.
+- The messages and images these commands read are sent to OpenRouter and the model's provider to get an answer. Saved conversations are only kept locally, via quick.db.
   - For a more persistent solution consider a hosted database.
 
 ## 📅 Google Calendar API Integration
 
 - Requires Google API and Calendar IDs (see `.env.example`)
 - Scheduled Cron jobs to check events from a Google Calendar.
-- Posts an embed containing event title, description, and any links.
+- Posts an embed containing event title, time, description, and any links.
 - Supports all-day events as well as scheduled events.
 - Cron job can be configured to check more frequently.
 - Disabled gracefully if the calendar variables are not set.
@@ -77,7 +87,7 @@ Features with unset variables are skipped gracefully; the bot runs with only `TO
 - Note that some commands use the `quick.db` package (backed by SQLite).
   - Hosts without persistent disk (e.g. some PaaS free tiers) may reset this storage on restart.
   - Check with the provider FAQs to see if there is an alternative approach.
-- The help command excludes some moderation / admin commands from general public access; adjust as necessary.
+- `/help` leaves out admin commands; adjust `exclusions` in `src/commands/help.js` as necessary.
 - Some commands may become deprecated/removed as discord.js changes.
 - This repo mainly serves as a way for other developers to find inspiration for new commands and improve the ones that are currently here.
 - Helpful documentation that I referenced:
