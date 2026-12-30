@@ -28,12 +28,14 @@ const config = {
 	BRAVE_SEARCH_KEY: process.env.BRAVE_SEARCH_KEY || null,
 };
 
-config.calendarEnabled = !!(
-	config.CALENDAR_ID &&
-	config.G_CALENDAR_CLIENT_ID &&
-	config.G_CALENDAR_CLIENT_SECRET &&
-	config.G_REFRESH_TOKEN &&
-	config.ANNOUNCEMENT_CHANNEL_ID
-);
+const REQUIRED = ["TOKEN", "CLIENT_ID"];
+const CALENDAR = ["ANNOUNCEMENT_CHANNEL_ID", "CALENDAR_ID", "G_CALENDAR_CLIENT_ID", "G_CALENDAR_CLIENT_SECRET", "G_REFRESH_TOKEN"];
+
+const findMissing = (names) => names.filter((name) => !config[name]);
+
+config.missingRequired = findMissing(REQUIRED);
+config.missingCalendar = findMissing(CALENDAR);
+config.calendarEnabled = !config.missingCalendar.length;
+config.calendarPartlySet = !config.calendarEnabled && config.missingCalendar.length < CALENDAR.length;
 
 module.exports = Object.freeze(config);

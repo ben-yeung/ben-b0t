@@ -2,6 +2,12 @@ const { Client, GatewayIntentBits, Collection, ChannelType } = require("discord.
 const Discord = require("discord.js");
 const config = require("./config");
 const token = config.TOKEN; // Discord Bot Token
+
+if (config.missingRequired.length) {
+	console.error(`Can't start: add ${config.missingRequired.join(" and ")} to your .env (see .env.example).`);
+	process.exit(1);
+}
+
 const { initializeCommands } = require("./deploy");
 const { OpenAI } = require("openai");
 
@@ -91,7 +97,7 @@ if (config.calendarEnabled) {
 	);
 	eventCheck.start();
 } else {
-	console.log("Calendar disabled (missing config)");
+	console.log(config.calendarPartlySet ? `Calendar disabled: only partly set up, still missing ${config.missingCalendar.join(", ")}` : "Calendar disabled (not set up)");
 }
 
 // Clear out old AI conversations and /lfg lobbies at startup and once a day
@@ -250,6 +256,8 @@ client.on("clientReady", async () => {
 	console.log(`${client.user.username} is online!`);
 });
 
+const AI_NOT_SET_UP = "I can't reply to this because AI isn't set up right now. Ask a server admin to enable it.";
+
 client.on("messageCreate", async (message) => {
 	if (message.author.bot) return;
 	if (!message.guild) return message.reply("Sorry I don't do direct messages.").catch(() => {});
@@ -263,6 +271,7 @@ client.on("messageCreate", async (message) => {
 		if (askData) {
 			if (client.askFollowUpInProgress.has(refId)) return;
 			if (followUpTooSoon(message.author.id)) return message.react("⏳").catch(() => {});
+			if (!config.OPENROUTER_KEY) return message.reply(AI_NOT_SET_UP).catch(console.error);
 			const limitMessage = checkDailyLimit(message.author.id);
 			if (limitMessage) return message.reply(limitMessage).catch(console.error);
 			client.askFollowUpInProgress.add(refId);
@@ -307,6 +316,7 @@ client.on("messageCreate", async (message) => {
 		if (conversationData) {
 			if (client.summarizeFollowUpInProgress.has(refId)) return;
 			if (followUpTooSoon(message.author.id)) return message.react("⏳").catch(() => {});
+			if (!config.OPENROUTER_KEY) return message.reply(AI_NOT_SET_UP).catch(console.error);
 			const limitMessage = checkDailyLimit(message.author.id);
 			if (limitMessage) return message.reply(limitMessage).catch(console.error);
 			client.summarizeFollowUpInProgress.add(refId);

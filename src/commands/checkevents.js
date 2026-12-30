@@ -1,5 +1,7 @@
 const { SlashCommandBuilder } = require("@discordjs/builders");
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits, InteractionContextType } = require("discord.js");
+const config = require("../config");
+const { notConfigured } = require("../utils/featureGate");
 const { fetchTodaysEvents, buildEventEmbeds } = require("../utils/calendar");
 
 module.exports = {
@@ -13,6 +15,14 @@ module.exports = {
 			return interaction.reply({
 				content: "Sorry you can't use that!",
 				flags: MessageFlags.Ephemeral,
+			});
+		}
+
+		if (!config.calendarEnabled) {
+			return notConfigured(interaction, {
+				command: "checkevents",
+				description: "Preview today's Google Calendar events and send them to announcements.",
+				envVar: config.missingCalendar,
 			});
 		}
 
