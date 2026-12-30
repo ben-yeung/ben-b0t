@@ -46,6 +46,7 @@ const SHORT_NAMES = {
 	bf: "battlefield",
 	bg: "baldur's gate",
 	cod: "call of duty",
+	cs: "counter-strike",
 	dmc: "devil may cry",
 	ff: "final fantasy",
 	gta: "grand theft auto",
@@ -110,4 +111,4 @@ async function getGame(id) {
 	};
 }
 
-module.exports = { searchGames, getGame };
+module.exports = { searchGames, getGame, expandShortName, toWords };

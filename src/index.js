@@ -17,6 +17,8 @@ const db = new QuickDB();
 const { sanitizeReplyContent } = require("./utils/sanitizeReply");
 const { fetchTodaysEvents, buildEventEmbeds } = require("./utils/calendar");
 const { TIME_ZONE } = require("./utils/timeZone");
+const { loadGames } = require("./utils/games");
+const { pruneLobbies } = require("./utils/lobbies");
 const { startReminders } = require("./utils/reminders");
 const { checkDailyLimit, followUpTooSoon, createCompletion, trimConversation, pruneConversations } = require("./utils/ai");
 const { restoreNames } = require("./commands/summarize");
@@ -92,10 +94,13 @@ if (config.calendarEnabled) {
 	console.log("Calendar disabled (missing config)");
 }
 
-// Clear out old AI conversations at startup and once a day
-const pruneOldConversations = () => pruneConversations().catch((error) => console.error("Error pruning conversations:", error));
-pruneOldConversations();
-setInterval(pruneOldConversations, 24 * 60 * 60 * 1000);
+// Clear out old AI conversations and /lfg lobbies at startup and once a day
+const pruneOldData = () => {
+	pruneConversations().catch((error) => console.error("Error pruning conversations:", error));
+	pruneLobbies().catch((error) => console.error("Error pruning lobbies:", error));
+};
+pruneOldData();
+setInterval(pruneOldData, 24 * 60 * 60 * 1000);
 
 client.on("threadCreate", async (thread) => {
 	console.log("Thread created:", thread.name);
@@ -139,6 +144,14 @@ client.on("interactionCreate", async (interaction) => {
 			await interaction.editReply({ content: "Failed to send events. Check the console.", embeds: [], components: [] });
 		}
 		return;
+	}
+	// Join and Leave on /lfg lobbies. Handled here so they keep working after a restart.
+	const { BUTTON_PREFIX, handleLobbyButton } = require("./commands/lfg.js");
+	if (interaction.isButton() && interaction.customId.startsWith(BUTTON_PREFIX)) {
+		return handleLobbyButton(interaction, client).catch((error) => console.error("Error in lobby button:", error));
+	}
+	if (interaction.isAutocomplete()) {
+		return client.commands.get(interaction.commandName)?.autocomplete?.(interaction).catch((error) => console.error("Autocomplete error:", error.message));
 	}
 	if (interaction.isModalSubmit()) {
 		const { REMIND_MODAL_PREFIX, handleRemindModal } = require("./commands/remindMessage.js");
@@ -225,6 +238,7 @@ client.on("interactionCreate", async (interaction) => {
 client.on("clientReady", async () => {
 	startReminders(client).catch((error) => console.error("Error starting reminders:", error));
 	await initializeCommands(client);
+	loadGames(); // in the background, so the first /lfg suggestions are quick
 	client.LOOP = false;
 	client.calendar = calendar;
 	// checkCalendar();
