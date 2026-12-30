@@ -1,7 +1,7 @@
 # ben-b0t
 
 [![Discord.js](https://img.shields.io/badge/discord.js-v14-blue?style=for-the-badge&logo=discord)](https://www.npmjs.com/package/discord.js)
-[![Node.js](https://img.shields.io/badge/Node.js-v20-brightgreen?style=for-the-badge&logo=node.js)](https://nodejs.org/en/)
+[![Node.js](https://img.shields.io/badge/Node.js-v22+-brightgreen?style=for-the-badge&logo=node.js)](https://nodejs.org/en/)
 
 ## Discord Bot written in JavaScript using discord.js v14
 
@@ -20,7 +20,7 @@ Overall a very interactive project that allowed me to learn more about Data Stru
 ## ⚙️ Setup
 
 1. `git clone <your-repo-url> && cd <repo>`
-2. `npm install`
+2. `npm install` (needs Node 22 or newer; `.nvmrc` picks Node 24 if you use [fnm](https://github.com/Schniz/fnm) or nvm)
 3. `cp .env.example .env`
 4. Fill in the required variables in `.env` (see table below).
 5. `npm start`
