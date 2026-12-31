@@ -1,6 +1,7 @@
 const { SlashCommandBuilder, EmbedBuilder } = require("discord.js");
 const config = require("../config");
 const { getJson } = require("../utils/getJson");
+const { TIME_ZONE } = require("../utils/timeZone");
 
 const MAX_GAMES = 10;
 const STORES = { "Epic Games Store": "Epic", Steam: "Steam", GOG: "GOG" };
@@ -32,9 +33,9 @@ module.exports = {
 			games.sort((a, b) => priceOf(b) - priceOf(a)); // equal prices stay in order of popularity
 			if (!games.length) return interaction.editReply("No free games on Epic, Steam or GOG right now. Check back soon!");
 
+			const today = new Date().toLocaleDateString("en-US", { timeZone: TIME_ZONE, month: "2-digit", day: "2-digit", year: "2-digit" });
 			const embed = new EmbedBuilder()
-				.setTitle("Free games right now")
-				.setURL("https://www.gamerpower.com")
+				.setTitle(`Free Games as of ${today}`)
 				.setColor(config.COLOR_SCHEME)
 				.setDescription(games.slice(0, MAX_GAMES).map(formatGame).join("\n\n"))
 				.setImage(games[0].image)
