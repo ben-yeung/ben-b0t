@@ -9,6 +9,7 @@ const db = new QuickDB();
 const ms = require("ms");
 const { sanitizeReplyContent } = require("../utils/sanitizeReply");
 const { LIMITS, checkDailyLimit, createCompletion, trimConversation } = require("../utils/ai");
+const { tagNames, showNames } = require("../utils/aiPrivacy");
 
 const HOUR_MS = 60 * 60 * 1000;
 const DEFAULT_MESSAGES = 100;
@@ -23,37 +24,34 @@ function getImageAttachments(msg) {
 async function parseMessages(msgObj, maxAgeMs = DEFAULT_AGE_MS) {
 	const res = [];
 
-	msgObj
-		.filter(
-			(msg) =>
-				msg.author &&
-				!msg.author.bot &&
-				(msg.content || getImageAttachments(msg).size > 0) &&
-				Date.now() - msg.createdTimestamp <= maxAgeMs
-		)
-		.map((msg) => {
-			const author = msg.author;
-			const content = msg.content || "";
-			const user = msg.member?.displayName || author.globalName || author.username;
-			const imageAttachments = getImageAttachments(msg);
-			const textPart = `${user}: ${content.trim() || "[attached image(s)]"}`.trim();
+	const included = msgObj.filter(
+		(msg) =>
+			msg.author &&
+			!msg.author.bot &&
+			(msg.content || getImageAttachments(msg).size > 0) &&
+			Date.now() - msg.createdTimestamp <= maxAgeMs
+	);
 
-			let messageContent;
-			if (imageAttachments.size > 0) {
-				messageContent = [{ type: "text", text: textPart }];
-				for (const attachment of imageAttachments.values()) {
-					messageContent.push({ type: "image_url", image_url: { url: attachment.url } });
-				}
-			} else {
-				messageContent = textPart;
+	included.map((msg) => {
+		const content = msg.content || "";
+		const imageAttachments = getImageAttachments(msg);
+		const textPart = `<@${msg.author.id}>: ${content.trim() || "[attached image(s)]"}`.trim();
+
+		let messageContent;
+		if (imageAttachments.size > 0) {
+			messageContent = [{ type: "text", text: textPart }];
+			for (const attachment of imageAttachments.values()) {
+				messageContent.push({ type: "image_url", image_url: { url: attachment.url } });
 			}
+		} else {
+			messageContent = textPart;
+		}
 
-			res.push({
-				role: "user",
-				name: user.replaceAll(" ", "_"),
-				content: messageContent,
-			});
+		res.push({
+			role: "user",
+			content: messageContent,
 		});
+	});
 
 	return res.reverse();
 }
@@ -72,23 +70,10 @@ async function fetchRecent(channel, max, maxAgeMs) {
 	return recent.slice(-max);
 }
 
-// Names are sent to the AI with underscores for spaces, so put the spaces back when it repeats
-// them. Other underscores, like the ones in links, stay as they are.
-function restoreNames(text, messages) {
-	for (const { name, content } of messages) {
-		if (!name?.includes("_")) continue;
-		const line = Array.isArray(content) ? content[0]?.text : content; // starts with the real name
-		const realName = line?.slice(0, name.length);
-		if (realName?.replaceAll(" ", "_") === name) text = text.replaceAll(name, realName);
-	}
-	return text;
-}
-
 module.exports = {
 	createdAt: "2024-02-09",
 	updatedAt: "2026-12-30",
 	parseMessages,
-	restoreNames,
 	data: new SlashCommandBuilder()
 		.setName("summarize")
 		.setDescription("Create a small summary based on the previous messages in the channel it was called in.")
@@ -135,18 +120,18 @@ module.exports = {
 				let prompt = `Summarize the following messages in plain, natural language. 
                      Use topic headers and brief bullet points. Say what was discussed or decided; do not rephrase at length or restate the same point. 
                      One short phrase or sentence per bullet; no filler (e.g. avoid "The conversation touched on...", "It was noted that..."). 
-                     When attributing, use the participants' display names naturally (e.g. **Ben** suggested...), not "Name: message" style. Always bold every display name with **name**. Never use "User" or "A user". 
+                     When attributing, use the participants' labels naturally (e.g. **Member_1** suggested...), not "Name: message" style. Always bold every label. Never use "User" or "A user". 
                      Do not use emojis or em dashes in your response; use commas or periods instead. 
                      When a message includes an image and there is text about it or replies to it, analyze the image for its subject and add those details to the summary so the discussion around the image is clear. 
                      Keep the summary under 2000 characters. `;
 				if (question) {
-					prompt += " With an answer to the following question within the scope of the messages: " + question;
+					prompt += " With an answer to the following question within the scope of the messages: " + (await tagNames(question, parsed, client, interaction.guild));
 				}
 
 				const hasImages = parsed.some((m) => Array.isArray(m.content));
 				const model = hasImages && client.visionModelName ? client.visionModelName : client.modelName;
 
-				const response = await createCompletion(client, { model, messages: [{ role: "system", content: prompt }, ...parsed], maxMessages: LIMITS.summaryMessages })
+				const response = await createCompletion(client, { model, messages: [{ role: "system", content: prompt }, ...parsed], maxMessages: LIMITS.summaryMessages, guild: interaction.guild })
 					.catch((err) => {
 						console.log(err);
 						return interaction.editReply("Something went wrong or was rate limited...");
@@ -155,14 +140,14 @@ module.exports = {
 				if (!response || !response.choices) {
 					return interaction.editReply("Something went wrong or was rate limited...");
 				}
-				const rawContent = restoreNames(response.choices[0].message.content, parsed);
-				const safeContent = sanitizeReplyContent(rawContent).slice(0, 2000);
+				const rawContent = response.choices[0].message.content;
+				const safeContent = sanitizeReplyContent(showNames(rawContent, client, interaction.guild)).slice(0, 2000);
 				let replyMessage = await interaction.editReply({ content: safeContent, fetchReply: true });
 
 				await db.set(`${replyMessage.id}`, trimConversation([
 					{
 						role: "system",
-						content: `You summarized the conversation below. Your first message is that summary, and what comes after it is follow-up questions; answer them in natural, concise language. Use participants' display names when giving context. Do not use emojis or em dashes. Keep responses under 2000 characters.`,
+						content: `You summarized the conversation below. Your first message is that summary, and what comes after it is follow-up questions; answer them in natural, concise language. Say who you mean when giving context. Do not use emojis or em dashes. Keep responses under 2000 characters.`,
 					},
 					...parsed,
 					{ role: "assistant", content: rawContent },

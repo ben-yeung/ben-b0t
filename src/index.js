@@ -28,7 +28,7 @@ const { loadEmojis } = require("./utils/emojis");
 const { pruneLobbies } = require("./utils/lobbies");
 const { startReminders } = require("./utils/reminders");
 const { checkDailyLimit, followUpTooSoon, createCompletion, trimConversation, pruneConversations } = require("./utils/ai");
-const { restoreNames } = require("./commands/summarize");
+const { showNames } = require("./utils/aiPrivacy");
 const { google } = require("googleapis");
 const { OAuth2 } = google.auth;
 
@@ -197,12 +197,13 @@ client.on("interactionCreate", async (interaction) => {
 				const result = await askWithMessageContext(client, question, {
 					imageUrl: pending.imageUrl,
 					messageText: pending.messageText,
+					guild: interaction.guild,
 				});
 				if (!result) return interaction.editReply("Something went wrong or was rate limited...");
 				const { answer, userContent } = result;
 				// Together they must fit in one Discord message, so shorten a long question before the answer
 				const shownQuestion = question.length > 300 ? `${question.slice(0, 299)}…` : question;
-				let replyWithQuestion = `**Question:** ${shownQuestion}\n\n${sanitizeReplyContent(answer)}`;
+				let replyWithQuestion = `**Question:** ${shownQuestion}\n\n${sanitizeReplyContent(showNames(answer ?? "", client, interaction.guild))}`;
 				if (replyWithQuestion.length > 2000) replyWithQuestion = `${replyWithQuestion.slice(0, 1997)}...`;
 				const replyMessage = await interaction.editReply({ content: replyWithQuestion, fetchReply: true });
 				const conversation = [
@@ -284,7 +285,7 @@ client.on("messageCreate", async (message) => {
 				const conversation = [...askData];
 				conversation.push({ role: "user", content: message.content });
 
-				const gptResponse = await createCompletion(client, { model: client.modelName, messages: conversation })
+				const gptResponse = await createCompletion(client, { model: client.modelName, messages: conversation, guild: message.guild })
 					.catch((err) => {
 						console.error("OpenAI API error:", err);
 						return null;
@@ -297,12 +298,12 @@ client.on("messageCreate", async (message) => {
 					return;
 				}
 
-				let replyContent = gptResponse.choices[0].message.content;
+				const answer = gptResponse.choices[0].message.content;
+				let replyContent = sanitizeReplyContent(showNames(answer, client, message.guild));
 				if (replyContent.length > 2000) replyContent = replyContent.substring(0, 1997) + "...";
-				replyContent = sanitizeReplyContent(replyContent);
 
 				const botReply = await message.reply({ content: replyContent, fetchReply: true });
-				conversation.push({ role: "assistant", content: replyContent });
+				conversation.push({ role: "assistant", content: answer });
 				await db.set(`ask.${botReply.id}`, trimConversation(conversation));
 			} catch (error) {
 				clearInterval(typingInterval);
@@ -328,16 +329,13 @@ client.on("messageCreate", async (message) => {
 
 			try {
 				var conversation = conversationData;
-				let author = message.author;
-				let user = message.member?.displayName || author.globalName || author.username;
 
 				conversation.push({
 					role: "user",
-					name: user.replaceAll(" ", "_"),
-					content: `${user}: ${message.content}`,
+					content: `<@${message.author.id}>: ${message.content}`,
 				});
 
-				const gptResponse = await createCompletion(client, { model: client.modelName, messages: conversation })
+				const gptResponse = await createCompletion(client, { model: client.modelName, messages: conversation, guild: message.guild })
 					.catch((err) => {
 						console.error("OpenAI API error:", err);
 						return null;
@@ -350,8 +348,8 @@ client.on("messageCreate", async (message) => {
 					return;
 				}
 
-				const answer = restoreNames(gptResponse.choices[0].message.content, conversation);
-				const summarizeReplyContent = sanitizeReplyContent(answer).slice(0, 2000);
+				const answer = gptResponse.choices[0].message.content;
+				const summarizeReplyContent = sanitizeReplyContent(showNames(answer, client, message.guild)).slice(0, 2000);
 				let botReply = await message.reply({ content: summarizeReplyContent, fetchReply: true });
 
 				conversation.push({

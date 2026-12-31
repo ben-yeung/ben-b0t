@@ -53,6 +53,7 @@ module.exports = {
 | Time zones | `timeZone.js`, never the computer's own. Show times as `<t:SECONDS:R>` |
 | Game titles and short names like "gta" | `games.js` (Discord's list), `deals.js` (store prices) |
 | Any AI request | `checkDailyLimit` first, then `createCompletion`, then `sanitizeReplyContent` on the answer |
+| People in AI requests and answers | Write them as `<@id>` and pass `guild` to `createCompletion`, which sends labels instead. Use `showNames` on the answer before posting, but save it without. Never put names in a prompt yourself |
 
 ## Buttons, forms and saved data
 

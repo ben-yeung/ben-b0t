@@ -1,6 +1,7 @@
 const { SnowflakeUtil } = require("discord.js");
 const { QuickDB } = require("quick.db");
 const db = new QuickDB();
+const { anonymizeMessages } = require("./aiPrivacy");
 
 // Generous on purpose: normal use never gets near these, they only stop extremes.
 const LIMITS = {
@@ -60,9 +61,14 @@ function trimConversation(messages, maxMessages = LIMITS.historyMessages) {
 	return [system, ...kept.reverse()];
 }
 
-// Every AI request goes through here so the size limits always apply
-function createCompletion(client, { model, messages, maxMessages }) {
-	return client.openai.chat.completions.create({ model, messages: trimConversation(messages, maxMessages), max_tokens: LIMITS.responseTokens });
+// Every AI request goes through here so the size limits and privacy cleanup always apply.
+// People in the answer are written as <@id>: save it like that, and use showNames before posting it.
+async function createCompletion(client, { model, messages, maxMessages, guild }) {
+	const { safeMessages, restoreIds } = await anonymizeMessages(trimConversation(messages, maxMessages), client, guild);
+	const response = await client.openai.chat.completions.create({ model, messages: safeMessages, max_tokens: LIMITS.responseTokens });
+	const answer = response?.choices?.[0]?.message;
+	if (answer?.content) answer.content = restoreIds(answer.content);
+	return response;
 }
 
 // Deletes saved conversations older than keepDays. They're keyed by the bot's message id, which contains its date.

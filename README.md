@@ -79,7 +79,7 @@ Any you don't upload use a standard emoji. To make more of them replaceable, add
 - `/summarize` reviews and summarizes recent messages in a channel (up to 300 messages or 7 days), and supports follow-up questions by replying to the bot's message — it tracks the conversation to clarify and answer follow-ups.
 - Generous daily limits, a short reply cooldown and conversation size caps guard against runaway costs; adjust `LIMITS` in `src/utils/ai.js`. Saved conversations are deleted after 30 days.
 - Vision is supported: `/ask` can look at an attached or linked image, and "Ask about this message" at one in a message.
-- The messages and images these commands read are sent to OpenRouter and the model's provider to get an answer. Saved conversations are only kept locally, via quick.db.
+- The messages and images these commands read are sent to OpenRouter and the model's provider to get an answer. People are sent as temporary labels like `Member_1`, and the bot puts the real names back before it posts the answer. Names of people in the conversation are swapped when they're typed out in full too. User ids are never sent, and neither are Discord's links and image addresses, which contain ids. Anything else in the messages and images, such as a short form of someone's name, is sent as it is. Saved conversations are only kept locally, via quick.db.
   - For a more persistent solution consider a hosted database.
 
 ## 📅 Google Calendar API Integration
