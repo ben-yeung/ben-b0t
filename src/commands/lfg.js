@@ -1,7 +1,7 @@
 const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, InteractionContextType, MessageFlags, escapeMarkdown } = require("discord.js");
 const colors = require("../colors.json");
 const { searchGames, findGame, imageUrl } = require("../utils/games");
-const { avatarEmoji } = require("../utils/avatarEmoji");
+const { avatarEmoji, nameEmoji } = require("../utils/avatarEmoji");
 const { saveLobby, updateLobby } = require("../utils/lobbies");
 const { startButtonSession } = require("../utils/buttonSession");
 const { buildAlternatives } = require("../utils/alternatives");
@@ -17,7 +17,7 @@ const toPlayer = async (client, member) => ({ id: member.id, name: member.displa
 
 // lobby is { host: { id, name, avatar }, game: { id, name, image }, players: [{ id, name, emoji }] }
 function buildLobby({ host, game, players }) {
-	const list = players.map(({ name, emoji }) => `${emoji || "•"} **${escapeMarkdown(name)}**`);
+	const list = players.map(({ name, emoji }) => `${emoji || nameEmoji(name)} **${escapeMarkdown(name)}**`);
 	const embed = new EmbedBuilder()
 		.setAuthor({ name: `${host.name} is looking for players`, iconURL: host.avatar })
 		.setTitle(game.name)
