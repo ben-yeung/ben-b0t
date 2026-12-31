@@ -51,7 +51,7 @@ Features with unset variables are skipped gracefully; the bot runs with only `TO
 - 🚨 **Moderation**: `clear` (your own messages), `modclear` (anyone's, or one person's), `say`. `modclear`, `say` and `checkevents` are hidden from people without permission to use them.
 - 🔎 **Information**: `define`, `syn`, `find` (image search via Brave Search or Openverse), `weather`, `wiki`, `convert` (currency, crypto, units and fuel economy), `calc`, `userinfo`, `avatar`
 - ⏰ **Reminders**: `remind` pings you in the same channel at a time like `2h`, `tomorrow` or `friday at 5pm`. `reminders` lists yours with buttons to delete them. They're saved to disk and survive restarts.
-- 🎮 **Gaming**: `lfg` (start a lobby for a game, with Join and Leave buttons), `freegames` (free-to-keep PC games on Epic, Steam and GOG), `deals` (cheapest current price across PC stores)
+- 🎮 **Gaming**: `lfg` (start a lobby for a game, with Join and Leave buttons), `freegames` (free-to-keep PC games on Epic, Steam and GOG, most expensive first), `deals` (cheapest current price across PC stores)
 - 🤖 **AI**: `ask`, `summarize` (powered by OpenRouter)
 - 🎊 **Fun**: `8ball`, `decide`, `roll` (dice like `2d6+3`, or `coin`)
 - 📅 **Calendar**: `checkevents` plus scheduled daily event announcements via Google Calendar API
