@@ -10,6 +10,7 @@ async function lookup(relation, word) {
 }
 
 module.exports = {
+	createdAt: "2022-12-03",
 	data: new SlashCommandBuilder()
 		.setName("syn")
 		.setDescription("Fetch synonyms for a given word")

@@ -4,6 +4,7 @@ const { rollDice, flipCoin } = require("../utils/dice");
 const COIN = /^(?:flip )?(?:a )?coin(?: ?flip)?$|^flip$/i;
 
 module.exports = {
+	createdAt: "2026-12-30",
 	data: new SlashCommandBuilder()
 		.setName("roll")
 		.setDescription("Roll dice or flip a coin.")

@@ -2,6 +2,8 @@ const { SlashCommandBuilder, InteractionContextType } = require("discord.js");
 const { clearMessages } = require("../utils/clearMessages");
 
 module.exports = {
+	createdAt: "2022-12-02",
+	updatedAt: "2026-12-30",
 	data: new SlashCommandBuilder()
 		.setName("clear")
 		.setDescription("Clear my last X messages from chat.")

@@ -3,6 +3,8 @@ const { SlashCommandBuilder } = require("@discordjs/builders");
 const colors = require("../colors.json");
 
 module.exports = {
+  createdAt: "2022-12-03",
+  updatedAt: "2026-12-30",
   data: new SlashCommandBuilder()
     .setName("say")
     .setDescription("Makes the bot speak in a certain channel.")

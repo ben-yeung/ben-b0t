@@ -60,6 +60,8 @@ function buildForecast({ place, days }) {
 }
 
 module.exports = {
+	createdAt: "2022-12-02",
+	updatedAt: "2026-12-30",
 	data: new SlashCommandBuilder()
 		.setName("weather")
 		.setDescription("Fetches the weather for a given location.")

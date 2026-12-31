@@ -27,6 +27,7 @@ async function buildList({ user, channelId }) {
 }
 
 module.exports = {
+	createdAt: "2026-12-24",
 	data: new SlashCommandBuilder().setName("reminders").setDescription("See your reminders in this channel and delete any you don't need."),
 	options: "",
 	async execute(interaction, args, client) {

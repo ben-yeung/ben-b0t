@@ -19,6 +19,8 @@ function listRoles(member) {
 const ago = (timestamp) => `<t:${Math.floor(timestamp / 1000)}:R>`;
 
 module.exports = {
+	createdAt: "2022-12-03",
+	updatedAt: "2026-12-30",
 	data: new SlashCommandBuilder()
 		.setName("userinfo")
 		.setDescription("Fetches user's information relevant to the server/account.")

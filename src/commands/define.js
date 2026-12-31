@@ -18,6 +18,8 @@ function pickEntries(results) {
 }
 
 module.exports = {
+	createdAt: "2022-12-02",
+	updatedAt: "2026-12-30",
 	data: new SlashCommandBuilder()
 		.setName("define")
 		.setDescription("Defines a word or phrase from the Webster Dictionary")

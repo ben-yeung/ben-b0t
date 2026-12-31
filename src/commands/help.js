@@ -4,7 +4,14 @@ const config = require("../config");
 const { ButtonBuilder, ActionRowBuilder } = require("discord.js");
 const { startButtonSession } = require("../utils/buttonSession");
 
+// Commands are tagged for three months after the createdAt or updatedAt date in their file ("YYYY-MM-DD")
+const TAG_MS = 90 * 24 * 60 * 60 * 1000;
+const isRecent = (date) => Boolean(date) && Date.now() - new Date(date) < TAG_MS;
+const getTag = ({ createdAt, updatedAt }) => (isRecent(createdAt) ? " `🆕 New`" : isRecent(updatedAt) ? " `✨ Updated`" : "");
+
 module.exports = {
+  createdAt: "2022-12-02",
+  updatedAt: "2026-12-30",
   data: new SlashCommandBuilder().setName("help").setDescription("Get the list of current commands."),
   options: "",
   async execute(interaction, args, client) {
@@ -30,8 +37,9 @@ module.exports = {
         charCount = 0;
       }
 
-      pages[c].push(`**/${key}** ${options} \n ${description}`);
-      charCount += key.length + options.length + description.length + 10;
+      const tag = getTag(value);
+      pages[c].push(`**/${key}** ${options}${tag} \n ${description}`);
+      charCount += key.length + options.length + tag.length + description.length + 10;
     });
 
     var embeds = [];

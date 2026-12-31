@@ -26,6 +26,8 @@ function formatUnit(value, unit) {
 }
 
 module.exports = {
+	createdAt: "2026-12-23",
+	updatedAt: "2026-12-30",
 	data: new SlashCommandBuilder()
 		.setName("convert")
 		.setDescription("Convert between currencies, crypto or units.")

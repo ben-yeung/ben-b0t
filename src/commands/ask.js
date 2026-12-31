@@ -56,6 +56,7 @@ async function askWithMessageContext(client, question, { imageUrl, messageText }
 }
 
 module.exports = {
+	createdAt: "2025-11-14",
 	data: new SlashCommandBuilder()
 		.setName("ask")
 		.setDescription("Ask the bot a question.")

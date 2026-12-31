@@ -56,6 +56,7 @@ function buildArticle({ title, description, extract, thumbnail }, hasAlternative
 }
 
 module.exports = {
+	createdAt: "2026-12-23",
 	data: new SlashCommandBuilder()
 		.setName("wiki")
 		.setDescription("Get a quick summary of a topic from Wikipedia.")

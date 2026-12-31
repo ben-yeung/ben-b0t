@@ -5,6 +5,7 @@ const REMIND_MODAL_PREFIX = "remind-message:"; // followed by the message's id
 const MAX_PREVIEW = 100;
 
 module.exports = {
+	createdAt: "2026-12-30",
 	data: new ContextMenuCommandBuilder().setName("Remind me about this").setType(ApplicationCommandType.Message),
 	async execute(interaction, args, client) {
 		const when = new TextInputBuilder().setCustomId("when").setLabel("When?").setPlaceholder("e.g. 2h, tomorrow, friday at 5:30pm").setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(50);

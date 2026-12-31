@@ -35,6 +35,7 @@ function buildLobby({ host, game, players }) {
 }
 
 module.exports = {
+	createdAt: "2026-12-30",
 	data: new SlashCommandBuilder()
 		.setName("lfg")
 		.setDescription("Start a lobby and see who wants to play.")

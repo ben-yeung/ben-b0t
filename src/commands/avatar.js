@@ -8,6 +8,7 @@ function buildPage(user, url, button) {
 }
 
 module.exports = {
+	createdAt: "2022-12-02",
 	data: new SlashCommandBuilder()
 		.setName("avatar")
 		.setDescription("Returns the avatar image of a given user")

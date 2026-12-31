@@ -40,6 +40,8 @@ async function setReminder(interaction, when, text) {
 }
 
 module.exports = {
+	createdAt: "2026-12-23",
+	updatedAt: "2026-12-30",
 	setReminder,
 	data: new SlashCommandBuilder()
 		.setName("remind")

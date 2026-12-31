@@ -28,6 +28,8 @@ function buildPage({ query, provider, images, index }) {
 }
 
 module.exports = {
+	createdAt: "2022-12-02",
+	updatedAt: "2026-12-23",
 	data: new SlashCommandBuilder()
 		.setName("find")
 		.setDescription("Search the web for images.")

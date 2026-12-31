@@ -5,6 +5,8 @@ const { notConfigured } = require("../utils/featureGate");
 const { fetchTodaysEvents, buildEventEmbeds } = require("../utils/calendar");
 
 module.exports = {
+	createdAt: "2026-06-15",
+	updatedAt: "2026-12-30",
 	data: new SlashCommandBuilder()
 		.setName("checkevents")
 		.setDescription("Preview today's Google Calendar events and send to announcements. [Admin Only]")

@@ -3,6 +3,8 @@ const { SlashCommandBuilder } = require("@discordjs/builders");
 const colors = require("../colors.json");
 
 module.exports = {
+	createdAt: "2022-12-02",
+	updatedAt: "2026-12-30",
 	data: new SlashCommandBuilder()
 		.setName("8ball")
 		.setDescription("The Magic 8Ball will answer your question.")

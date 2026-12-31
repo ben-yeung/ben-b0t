@@ -15,6 +15,7 @@ function formatGame({ title, worth, platforms, end_date, open_giveaway_url }) {
 }
 
 module.exports = {
+	createdAt: "2026-12-23",
 	data: new SlashCommandBuilder().setName("freegames").setDescription("See which PC games are free to keep right now on Epic, Steam and GOG."),
 	options: "",
 	async execute(interaction, args, client) {

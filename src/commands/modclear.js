@@ -2,6 +2,8 @@ const { SlashCommandBuilder, InteractionContextType, MessageFlags, PermissionFla
 const { clearMessages } = require("../utils/clearMessages");
 
 module.exports = {
+	createdAt: "2022-12-02",
+	updatedAt: "2026-12-30",
 	data: new SlashCommandBuilder()
 		.setName("modclear")
 		.setDescription("Clears the last X messages in a channel. [Admin Only]")

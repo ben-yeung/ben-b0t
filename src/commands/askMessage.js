@@ -7,6 +7,7 @@ const ASK_ABOUT_MESSAGE_MODAL_ID = "ask-about-message";
 const PENDING_EXPIRY_MS = 5 * 60 * 1000;
 
 module.exports = {
+	createdAt: "2026-03-12",
 	data: new ContextMenuCommandBuilder().setName("Ask about this message").setType(ApplicationCommandType.Message),
 	async execute(interaction, args, client) {
 		if (!config.OPENROUTER_KEY) {

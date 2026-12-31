@@ -84,6 +84,8 @@ function buildDeal(game, hasAlternatives) {
 }
 
 module.exports = {
+	createdAt: "2026-12-23",
+	updatedAt: "2026-12-30",
 	data: new SlashCommandBuilder()
 		.setName("deals")
 		.setDescription("Find the cheapest price for a PC game.")

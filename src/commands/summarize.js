@@ -84,6 +84,8 @@ function restoreNames(text, messages) {
 }
 
 module.exports = {
+	createdAt: "2024-02-09",
+	updatedAt: "2026-12-30",
 	parseMessages,
 	restoreNames,
 	data: new SlashCommandBuilder()
