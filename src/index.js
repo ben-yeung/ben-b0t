@@ -24,6 +24,7 @@ const { sanitizeReplyContent } = require("./utils/sanitizeReply");
 const { fetchTodaysEvents, buildEventEmbeds } = require("./utils/calendar");
 const { TIME_ZONE } = require("./utils/timeZone");
 const { loadGames } = require("./utils/games");
+const { loadEmojis } = require("./utils/emojis");
 const { pruneLobbies } = require("./utils/lobbies");
 const { startReminders } = require("./utils/reminders");
 const { checkDailyLimit, followUpTooSoon, createCompletion, trimConversation, pruneConversations } = require("./utils/ai");
@@ -242,6 +243,7 @@ client.on("interactionCreate", async (interaction) => {
 });
 
 client.on("clientReady", async () => {
+	loadEmojis(client);
 	startReminders(client).catch((error) => console.error("Error starting reminders:", error));
 	await initializeCommands(client);
 	loadGames(); // in the background, so the first /lfg suggestions are quick

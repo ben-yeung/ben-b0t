@@ -2,6 +2,7 @@ const { SlashCommandBuilder, EmbedBuilder, ButtonBuilder, ButtonStyle, ActionRow
 const config = require("../config");
 const { searchImages } = require("../utils/imageSearch");
 const { startButtonSession } = require("../utils/buttonSession");
+const { emoji } = require("../utils/emojis");
 
 const COOLDOWN_MS = 10000;
 const cooldowns = new Map(); // user id -> time of their last search
@@ -48,7 +49,7 @@ module.exports = {
 
 		const query = interaction.options.getString("query");
 		const intro = INTROS[Math.floor(Math.random() * INTROS.length)];
-		await interaction.reply({ content: `${intro} \`${query}\` ${config.LOADING_EMOJI}`, allowedMentions: { parse: [] } });
+		await interaction.reply({ content: `${intro} \`${query}\` ${emoji("loading")}`, allowedMentions: { parse: [] } });
 
 		let results;
 		try {

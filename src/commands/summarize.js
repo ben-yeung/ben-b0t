@@ -2,6 +2,7 @@ const Discord = require("discord.js");
 const { SlashCommandBuilder } = require("@discordjs/builders");
 const config = require("../config");
 const { notConfigured } = require("../utils/featureGate");
+const { emoji } = require("../utils/emojis");
 const colors = require("../colors.json");
 const { QuickDB } = require("quick.db");
 const db = new QuickDB();
@@ -118,7 +119,7 @@ module.exports = {
 		let responses = ["Checking the logs ...", "Pulling info from the NSA ...", "Reading the README.md ...", "Running logs through sanity checker ...", "Reading the terms of service ...", "Inspecting the fine print ..."];
 		let choice = responses[Math.floor(Math.random() * responses.length)];
 		let question = interaction.options.getString("question");
-		await interaction.reply(`${choice} ${config.LOADING_EMOJI}`);
+		await interaction.reply(`${choice} ${emoji("loading")}`);
 
 		// With only one of the two given, the other doesn't hold it back
 		const count = interaction.options.getInteger("messages");

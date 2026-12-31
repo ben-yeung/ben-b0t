@@ -2,6 +2,7 @@ const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, Butt
 const config = require("../config");
 const { removeReminder, listReminders } = require("../utils/reminders");
 const { startButtonSession } = require("../utils/buttonSession");
+const { emoji } = require("../utils/emojis");
 
 const MAX_SHOWN = 5; // one row of buttons, and /remind allows no more than this per channel
 const shorten = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
@@ -22,7 +23,7 @@ async function buildList({ user, channelId }) {
 		.setDescription(lines.join("\n\n") || "Nothing set here. Add one with `/remind`.");
 	if (elsewhere) embed.setFooter({ text: `You have ${elsewhere} more in other channels. Run /reminders there to see them.` });
 
-	const buttons = here.map(({ id }, i) => new ButtonBuilder().setCustomId(`delete_${id}`).setLabel(`${i + 1}`).setEmoji("🗑️").setStyle(ButtonStyle.Danger));
+	const buttons = here.map(({ id }, i) => new ButtonBuilder().setCustomId(`delete_${id}`).setLabel(`${i + 1}`).setEmoji(emoji("delete")).setStyle(ButtonStyle.Danger));
 	return { embeds: [embed], components: buttons.length ? [new ActionRowBuilder().addComponents(buttons)] : [] };
 }
 

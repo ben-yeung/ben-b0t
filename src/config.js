@@ -10,7 +10,6 @@ const config = {
 	// identity
 	BOT_NAME: process.env.BOT_NAME || "discord-bot",
 	BOT_ACTIVITY: process.env.BOT_ACTIVITY || "/help",
-	LOADING_EMOJI: process.env.LOADING_EMOJI || "⏳",
 	// moderation
 	EXCLUDED_ROLES: (process.env.EXCLUDED_ROLES || "")
 		.split(",")

@@ -1,6 +1,7 @@
 const { randomUUID } = require("crypto");
 const { DiscordAPIError } = require("discord.js");
 const { QuickDB } = require("quick.db");
+const { emoji } = require("./emojis");
 
 const db = new QuickDB().table("reminders"); // saved to disk, so reminders survive restarts
 const MAX_TIMER_MS = 60 * 60 * 1000; // re-check at least hourly; setTimeout also can't exceed ~24 days
@@ -32,7 +33,7 @@ async function removeReminder(id) {
 function buildMessage({ userId, text, dueAt }) {
 	const late = Date.now() - dueAt > LATE_MS ? `\n-# This was due <t:${Math.floor(dueAt / 1000)}:R>, but I was offline.` : "";
 	// Only ping the person who set it, whatever their text contains
-	return { content: `⏰ <@${userId}> Reminder: ${text}${late}`, allowedMentions: { users: [userId] } };
+	return { content: `${emoji("reminder")} <@${userId}> Reminder: ${text}${late}`, allowedMentions: { users: [userId] } };
 }
 
 // Resolves once the reminder is dealt with. Throws if it's worth trying again later.

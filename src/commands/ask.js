@@ -2,6 +2,7 @@ const Discord = require("discord.js");
 const { SlashCommandBuilder } = require("@discordjs/builders");
 const config = require("../config");
 const { notConfigured } = require("../utils/featureGate");
+const { emoji } = require("../utils/emojis");
 const colors = require("../colors.json");
 const { QuickDB } = require("quick.db");
 const db = new QuickDB();
@@ -106,7 +107,7 @@ module.exports = {
 		if (limitMessage) return interaction.reply({ content: limitMessage, flags: Discord.MessageFlags.Ephemeral });
 		client.askCooldowns.set(interaction.user.id, Date.now());
 
-		await interaction.reply(`Thinking... ${config.LOADING_EMOJI}`);
+		await interaction.reply(`Thinking... ${emoji("loading")}`);
 
 		let contextMessages = [];
 		if (contextCount && interaction.channel && interaction.channel.messages?.fetch) {

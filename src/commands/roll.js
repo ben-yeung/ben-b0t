@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, MessageFlags } = require("discord.js");
 const { rollDice, flipCoin } = require("../utils/dice");
+const { emoji } = require("../utils/emojis");
 
 const COIN = /^(?:flip )?(?:a )?coin(?: ?flip)?$|^flip$/i;
 
@@ -12,7 +13,7 @@ module.exports = {
 	options: "(dice)",
 	async execute(interaction, args, client) {
 		const dice = interaction.options.getString("dice")?.trim() || "d6";
-		if (COIN.test(dice)) return interaction.reply(`🪙 **${flipCoin()}**`);
+		if (COIN.test(dice)) return interaction.reply(`${emoji("coin")} **${flipCoin()}**`);
 
 		const { total, parts, error } = rollDice(dice);
 		if (error) return interaction.reply({ content: error, flags: MessageFlags.Ephemeral });
@@ -20,6 +21,6 @@ module.exports = {
 		// A single die's roll is already the total
 		const isSingle = parts.length === 1 && parts[0].endsWith(`: ${total}`);
 		const details = isSingle ? "" : `\n-# ${parts.join(" | ")}`;
-		return interaction.reply(`🎲 ${dice.toLowerCase()} → **${total.toLocaleString("en-US")}**${details}`);
+		return interaction.reply(`${emoji("dice")} ${dice.toLowerCase()} → **${total.toLocaleString("en-US")}**${details}`);
 	},
 };

@@ -42,7 +42,6 @@ When updating an existing copy, back up `json.sqlite` (reminders and AI conversa
 | `EXCLUDED_ROLES`                                                                                                    | —        | Hide role-divider roles in `/userinfo` (comma-separated IDs)    |
 | `BOT_NAME`                                                                                                          | —        | Name the bot uses in `/ask`                                     |
 | `BOT_ACTIVITY`                                                                                                      | —        | "Watching" status text                                          |
-| `LOADING_EMOJI`                                                                                                     | —        | Loading emoji; unicode or custom `<a:name:id>` (defaults to ⏳) |
 | `COLOR_SCHEME`                                                                                                      | —        | Default embed color (decimal int)                               |
 
 Features with unset variables are skipped gracefully; the bot runs with only `TOKEN` and `CLIENT_ID` set.
@@ -63,6 +62,16 @@ Right-click a message and open **Apps** for two more: **Ask about this message**
 The bot also joins in on "F" and "gg", and announces when a streak of repeated messages is broken.
 
 Reminder times and calendar events use Pacific time. Change it in `src/utils/timeZone.js`.
+
+### Custom emojis
+
+The bot can use its own emojis, still or animated, and they work in every server it's in:
+
+1. In the [Discord Developer Portal](https://discord.com/developers/applications), open your app's **Emojis** page.
+2. Upload an image (up to 256 KB) and name it after the emoji it replaces: `loading`, `dice`, `coin`, `reminder` or `delete`.
+3. Restart the bot.
+
+Any you don't upload use a standard emoji. To make more of them replaceable, add to the list in `src/utils/emojis.js`.
 
 ## ✨ AI Integration (OpenRouter)
 
